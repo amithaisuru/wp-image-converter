@@ -56,6 +56,13 @@ final class Pixel_Check {
 		if ( ! $dims || $dims['width'] < 1 || $dims['height'] < 1 ) {
 			return null;
 		}
+		// Lets GD decode larger images, and keeps ImageMagick's pixel cache off the system temp disk.
+		if ( function_exists( 'wp_raise_memory_limit' ) ) {
+			wp_raise_memory_limit( 'image' );
+		}
+		if ( Webp_Encoder::imagick_available() ) {
+			Webp_Encoder::use_private_temp_dir();
+		}
 		$scale = min( 1, self::SIZE / max( $dims['width'], $dims['height'] ) );
 		$tw    = max( 1, (int) round( $dims['width'] * $scale ) );
 		$th    = max( 1, (int) round( $dims['height'] * $scale ) );
@@ -171,7 +178,7 @@ final class Pixel_Check {
 	 * @param int $w Width.
 	 * @param int $h Height.
 	 */
-	private static function gd_fits( int $w, int $h ): bool {
+	public static function gd_fits( int $w, int $h ): bool {
 		$limit = wp_convert_hr_to_bytes( (string) ini_get( 'memory_limit' ) );
 		if ( $limit <= 0 ) {
 			return true;

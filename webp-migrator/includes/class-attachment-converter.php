@@ -417,7 +417,7 @@ final class Attachment_Converter {
 			$bytes = $engine->encode( $p['abs'], $p['mime'], $opts );
 			if ( is_wp_error( $bytes ) ) {
 				self::rollback_attempt( $item_id, $plan, false, $aid );
-				return $fail( 'wpmig_mismatch' === $bytes->get_error_code() ? 'validation' : 'encode', $bytes->get_error_message() );
+				return $fail( in_array( $bytes->get_error_code(), array( 'wpmig_mismatch', 'wpmig_unverified' ), true ) ? 'validation' : 'encode', $bytes->get_error_message() );
 			}
 			$dims     = Image_Inspector::webp_dimensions_from_bytes( substr( $bytes, 0, 40 ) );
 			$out_mime = Image_Inspector::mime_from_bytes( substr( $bytes, 0, 64 ) );

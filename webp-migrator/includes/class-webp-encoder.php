@@ -32,6 +32,16 @@ final class Webp_Encoder {
 	private static $limits_set = false;
 
 	/**
+	 * Whether the ImageMagick temp path was set up.
+	 *
+	 * @var bool
+	 */
+	private static $temp_set = false;
+
+	/** ImageMagick temp folder, relative to the trash root. */
+	const TEMP_DIR = 'imagick-tmp';
+
+	/**
 	 * Constructor.
 	 *
 	 * @param string $engine imagick|gd.
@@ -111,21 +121,42 @@ final class Webp_Encoder {
 	 */
 	public function encode( string $src_abs, string $src_mime, array $opts ) {
 		try {
-			$blob = 'imagick' === $this->engine
-				? $this->encode_imagick( $src_abs, $src_mime, $opts )
-				: $this->encode_gd( $src_abs, $src_mime, $opts );
-			if ( is_wp_error( $blob ) || false !== Pixel_Check::matches( $src_abs, $src_mime, $blob ) ) {
+			if ( 'gd' === $this->engine ) {
+				$blob = $this->encode_gd( $src_abs, $src_mime, $opts );
+				// GD decodes the whole file or fails; an unverifiable result (null) is accepted.
+				if ( is_wp_error( $blob ) || false !== Pixel_Check::matches( $src_abs, $src_mime, $blob ) ) {
+					return $blob;
+				}
+				return new WP_Error( 'wpmig_mismatch', __( 'The converted image does not look like the original (the image engine stopped part-way). It was not used.', 'webp-migrator' ) );
+			}
+
+			$blob = $this->encode_imagick( $src_abs, $src_mime, $opts );
+			if ( is_wp_error( $blob ) ) {
 				return $blob;
 			}
-			// The picture differs from the source: the engine stopped decoding part-way.
-			if ( 'imagick' === $this->engine && self::gd_available() ) {
-				Logger::warning( 'imagick_mismatch', __( 'Imagick produced a damaged image (is the server temp disk full?); GD was used for this file.', 'webp-migrator' ) );
+			$match = Pixel_Check::matches( $src_abs, $src_mime, $blob );
+			if ( true === $match ) {
+				return $blob;
+			}
+			// ImageMagick can stop decoding part-way without an error (its pixel cache could
+			// not be written), so its output is only used once it has been verified.
+			if ( self::gd_available() ) {
+				Logger::warning(
+					false === $match ? 'imagick_mismatch' : 'imagick_unverified',
+					false === $match
+						? __( 'Imagick produced a damaged image (is the server temp disk full?); GD was used for this file.', 'webp-migrator' )
+						: __( 'The Imagick result could not be verified; GD was used for this file.', 'webp-migrator' )
+				);
 				$blob = $this->encode_gd( $src_abs, $src_mime, $opts );
 				if ( is_wp_error( $blob ) || false !== Pixel_Check::matches( $src_abs, $src_mime, $blob ) ) {
 					return $blob;
 				}
+				return new WP_Error( 'wpmig_mismatch', __( 'The converted image does not look like the original (the image engine stopped part-way). It was not used.', 'webp-migrator' ) );
 			}
-			return new WP_Error( 'wpmig_mismatch', __( 'The converted image does not look like the original (the image engine stopped part-way). It was not used.', 'webp-migrator' ) );
+			if ( false === $match ) {
+				return new WP_Error( 'wpmig_mismatch', __( 'The converted image does not look like the original (the image engine stopped part-way). It was not used.', 'webp-migrator' ) );
+			}
+			return new WP_Error( 'wpmig_unverified', __( 'The converted image could not be compared with the original (not enough memory to decode it), so it was not used. Raise the PHP memory limit and retry.', 'webp-migrator' ) );
 		} catch ( \Throwable $e ) {
 			return new WP_Error( 'wpmig_encode', Logger::strip_paths( $e->getMessage() ) );
 		}
@@ -137,6 +168,7 @@ final class Webp_Encoder {
 	 * @param int $max_megapixels Megapixel limit.
 	 */
 	private static function set_limits( int $max_megapixels ): void {
+		self::use_private_temp_dir();
 		if ( self::$limits_set || ! method_exists( '\Imagick', 'setResourceLimit' ) ) {
 			return;
 		}
@@ -159,6 +191,35 @@ final class Webp_Encoder {
 					unset( $e );
 				}
 			}
+		}
+	}
+
+	/**
+	 * Points ImageMagick's temp files (its pixel cache for large images) at a folder
+	 * inside the protected trash root, once per request. The system temp folder is
+	 * often small or quota-limited on shared hosts; when it fills up ImageMagick
+	 * silently stops decoding part-way and the WebP gets a garbage bottom section.
+	 * A temp path the host set via MAGICK_TEMPORARY_PATH is respected.
+	 */
+	public static function use_private_temp_dir(): void {
+		if ( self::$temp_set ) {
+			return;
+		}
+		self::$temp_set = true;
+		if ( ! method_exists( '\Imagick', 'setRegistry' ) || '' !== (string) getenv( 'MAGICK_TEMPORARY_PATH' ) ) {
+			return;
+		}
+		if ( is_wp_error( Path_Guard::ensure_trash_root() ) || is_wp_error( Path_Guard::ensure_dir( 'trash', self::TEMP_DIR ) ) ) {
+			return;
+		}
+		$dir = Path_Guard::resolve( 'trash', self::TEMP_DIR );
+		if ( is_wp_error( $dir ) || ! wp_is_writable( $dir ) ) {
+			return;
+		}
+		try {
+			\Imagick::setRegistry( 'temporary-path', $dir );
+		} catch ( \Throwable $e ) {
+			unset( $e );
 		}
 	}
 
@@ -242,6 +303,11 @@ final class Webp_Encoder {
 	private function encode_gd( string $src, string $mime, array $opts ) {
 		if ( function_exists( 'wp_raise_memory_limit' ) ) {
 			wp_raise_memory_limit( 'image' );
+		}
+		// Running out of memory in GD is a fatal error, not a catchable one.
+		$size = @getimagesize( $src ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		if ( is_array( $size ) && ! Pixel_Check::gd_fits( (int) $size[0], (int) $size[1] ) ) {
+			return new WP_Error( 'wpmig_memory', __( 'Not enough PHP memory to convert this image with GD. Raise the PHP memory limit and retry.', 'webp-migrator' ) );
 		}
 		switch ( $mime ) {
 			case 'image/jpeg':
