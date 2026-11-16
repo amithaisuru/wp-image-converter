@@ -1,0 +1,32 @@
+# Build output (rebuilt from webp-migrator/)
+*.zip
+/build/
+/dist/
+
+# Dependencies
+vendor/
+node_modules/
+
+# SonarQube scanner
+.scannerwork/
+.sonar/
+
+# Test and tool caches
+.phpunit.result.cache
+.phpunit.cache/
+.phpcs-cache
+*.log
+
+# Local environment
+.env
+.env.*
+wp-config-local.php
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini

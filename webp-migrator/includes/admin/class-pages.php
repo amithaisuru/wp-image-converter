@@ -1,0 +1,742 @@
+<?php
+/**
+ * Server-rendered admin pages.
+ *
+ * @package WebPMigrator
+ */
+
+namespace WebPMigrator\Admin;
+
+use WebPMigrator\Attachment_Converter;
+use WebPMigrator\Cache_Purger;
+use WebPMigrator\Environment;
+use WebPMigrator\Installer;
+use WebPMigrator\Labels;
+use WebPMigrator\Logger;
+use WebPMigrator\Path_Guard;
+use WebPMigrator\Repository;
+use WebPMigrator\Rollback;
+use WebPMigrator\Runner;
+use WebPMigrator\Settings;
+use WebPMigrator\Trash;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Page renderers. Every page checks the capability; all output is escaped.
+ */
+final class Pages {
+
+	/**
+	 * Capability check.
+	 */
+	private static function guard(): void {
+		if ( ! current_user_can( Installer::CAPABILITY ) ) {
+			wp_die( esc_html__( 'You are not allowed to access this page.', 'webp-migrator' ), '', array( 'response' => 403 ) );
+		}
+	}
+
+	/**
+	 * Page header.
+	 *
+	 * @param string $title Title.
+	 */
+	private static function open( string $title ): void {
+		echo '<div class="wrap wpmig">';
+		echo '<h1>' . esc_html( $title ) . '</h1>';
+	}
+
+	/**
+	 * Page footer.
+	 */
+	private static function close(): void {
+		echo '</div>';
+	}
+
+	/**
+	 * Hidden nonce/action fields for an admin-post form.
+	 *
+	 * @param string $action Action.
+	 * @param string $nonce  Nonce action.
+	 */
+	private static function post_fields( string $action, string $nonce ): void {
+		echo '<input type="hidden" name="action" value="' . esc_attr( $action ) . '" />';
+		wp_nonce_field( $nonce );
+	}
+
+	/**
+	 * A control button posting to wpmig_control.
+	 *
+	 * @param int    $run_id  Run.
+	 * @param string $op      Operation.
+	 * @param string $label   Label.
+	 * @param string $class   Button class.
+	 * @param string $confirm Optional confirm message.
+	 */
+	private static function control_button( int $run_id, string $op, string $label, string $class = 'button', string $confirm = '' ): void {
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="wpmig-inline-form">';
+		self::post_fields( 'wpmig_control', 'wpmig_control' );
+		echo '<input type="hidden" name="run_id" value="' . (int) $run_id . '" />';
+		echo '<input type="hidden" name="op" value="' . esc_attr( $op ) . '" />';
+		printf(
+			'<button type="submit" class="%1$s"%2$s>%3$s</button>',
+			esc_attr( $class ),
+			'' !== $confirm ? ' data-wpmig-confirm-message="' . esc_attr( $confirm ) . '"' : '',
+			esc_html( $label )
+		);
+		echo '</form>';
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Dashboard
+	 * ------------------------------------------------------------------- */
+
+	/**
+	 * Dashboard page.
+	 */
+	public static function dashboard(): void {
+		global $wpdb;
+		self::guard();
+		self::open( __( 'WebP Migrator', 'webp-migrator' ) );
+
+		$counts     = Repository::status_counts();
+		$bytes      = Repository::byte_totals();
+		$mimes      = Attachment_Converter::CONVERTIBLE;
+		$candidates = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = 'attachment' AND post_mime_type IN (" . Repository::placeholders( $mimes ) . ')',
+				$mimes
+			)
+		);
+		$converted  = 0;
+		foreach ( Repository::CONVERTED_STATUSES as $status ) {
+			$converted += $counts[ $status ] ?? 0;
+		}
+		$next_purge = Trash::next_purge();
+		$saved      = max( 0, $bytes['before'] - $bytes['after'] );
+
+		$cards = array(
+			array( __( 'Candidates (not yet WebP)', 'webp-migrator' ), number_format_i18n( $candidates ) ),
+			array( __( 'Converted', 'webp-migrator' ), number_format_i18n( $converted ) ),
+			array( __( 'Skipped', 'webp-migrator' ), number_format_i18n( $counts['skipped'] ?? 0 ) ),
+			array( __( 'Failed', 'webp-migrator' ), number_format_i18n( $counts['failed'] ?? 0 ) ),
+			array( __( 'Needs review', 'webp-migrator' ), number_format_i18n( $counts['needs_review'] ?? 0 ) ),
+			array( __( 'Space saved', 'webp-migrator' ), $saved ? size_format( $saved, 1 ) : '—' ),
+			array( __( 'Trash size', 'webp-migrator' ), Trash::size() ? size_format( Trash::size(), 1 ) : '—' ),
+			array( __( 'Next purge', 'webp-migrator' ), $next_purge ? wp_date( get_option( 'date_format' ), $next_purge ) : '—' ),
+		);
+		echo '<h2 class="screen-reader-text">' . esc_html__( 'Totals', 'webp-migrator' ) . '</h2>';
+		echo '<ul class="wpmig-cards">';
+		foreach ( $cards as $card ) {
+			echo '<li class="wpmig-card"><span class="wpmig-card__label">' . esc_html( $card[0] ) . '</span><span class="wpmig-card__value">' . esc_html( $card[1] ) . '</span></li>';
+		}
+		echo '</ul>';
+
+		$active = Repository::get_active_run();
+		if ( $active ) {
+			echo '<h2>' . esc_html__( 'Active run', 'webp-migrator' ) . '</h2>';
+			self::run_progress( $active );
+			self::run_controls( $active, true );
+		} else {
+			$check = Environment::check();
+			self::environment_list( $check );
+			echo '<p><a class="button button-primary button-hero" href="' . esc_url( Admin::url( 'migration' ) ) . '">' . esc_html__( 'Start migration', 'webp-migrator' ) . '</a></p>';
+			$latest = Repository::latest_run();
+			if ( $latest ) {
+				echo '<p>' . esc_html(
+					sprintf(
+						/* translators: 1: run ID, 2: status, 3: date. */
+						__( 'Last run: #%1$d, %2$s, %3$s.', 'webp-migrator' ),
+						(int) $latest['id'],
+						Labels::run_status( (string) $latest['status'] ),
+						get_date_from_gmt( (string) $latest['created_at'], get_option( 'date_format' ) . ' ' . get_option( 'time_format' ) )
+					)
+				) . ' <a href="' . esc_url( Admin::url( 'migration', array( 'run' => (int) $latest['id'] ) ) ) . '">' . esc_html__( 'Details', 'webp-migrator' ) . '</a></p>';
+			}
+		}
+		self::close();
+	}
+
+	/**
+	 * Environment check list.
+	 *
+	 * @param array $check Result of Environment::check().
+	 */
+	private static function environment_list( array $check ): void {
+		echo '<div class="wpmig-env">';
+		echo '<h2>' . esc_html__( 'Environment check', 'webp-migrator' ) . '</h2>';
+		if ( ! $check['blockers'] && ! $check['warnings'] ) {
+			echo '<p class="wpmig-ok">' . esc_html__( 'Everything looks fine.', 'webp-migrator' ) . '</p>';
+		}
+		$groups = array(
+			'blockers' => array( 'error', __( 'Blocks the run', 'webp-migrator' ) ),
+			'warnings' => array( 'warning', __( 'Warning', 'webp-migrator' ) ),
+			'info'     => array( 'info', __( 'Info', 'webp-migrator' ) ),
+		);
+		echo '<ul class="wpmig-env__list">';
+		foreach ( $groups as $key => $group ) {
+			foreach ( $check[ $key ] as $entry ) {
+				printf(
+					'<li class="wpmig-env__item is-%1$s"><strong>%2$s:</strong> %3$s</li>',
+					esc_attr( $group[0] ),
+					esc_html( $group[1] ),
+					esc_html( $entry['message'] )
+				);
+			}
+		}
+		echo '</ul></div>';
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Migration
+	 * ------------------------------------------------------------------- */
+
+	/**
+	 * Migration page: step-by-step screen.
+	 */
+	public static function migration(): void {
+		self::guard();
+		self::open( __( 'Migration', 'webp-migrator' ) );
+
+		$active = Repository::get_active_run();
+		$run_id = isset( $_GET['run'] ) ? absint( wp_unslash( $_GET['run'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view.
+		$run    = $run_id ? Repository::get_run( $run_id ) : ( $active ?: null );
+
+		if ( ! $active ) {
+			$check = Environment::check();
+			echo '<section class="wpmig-section" aria-labelledby="wpmig-start-title">';
+			echo '<h2 id="wpmig-start-title">' . esc_html__( '1. Environment check', 'webp-migrator' ) . '</h2>';
+			self::environment_list( $check );
+			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="wpmig-start">';
+			self::post_fields( 'wpmig_start', 'wpmig_start' );
+			echo '<p><label for="wpmig-backup"><input type="checkbox" id="wpmig-backup" name="wpmig_backup" value="1" required /> ';
+			echo esc_html__( 'I have a current backup of the database and the uploads folder.', 'webp-migrator' ) . '</label></p>';
+			echo '<p><label for="wpmig-auto"><input type="checkbox" id="wpmig-auto" name="wpmig_auto" value="1" /> ';
+			echo esc_html__( 'Continue automatically after the preview, up to verification. (Moving originals to the Trash always needs a click.)', 'webp-migrator' ) . '</label></p>';
+			printf(
+				'<p><button type="submit" id="wpmig-start" class="button button-primary button-hero"%1$s>%2$s</button></p>',
+				$check['blockers'] ? ' disabled data-blocked="1"' : '',
+				esc_html__( 'Start migration', 'webp-migrator' )
+			);
+			echo '<p class="description">' . esc_html__( 'Order of work: WebP files are written next to the originals and the attachment records are switched; then references in the database are replaced (after a preview), caches are cleared and everything is verified. Originals are only moved to the Trash after you confirm.', 'webp-migrator' ) . '</p>';
+			echo '</form></section>';
+		}
+
+		if ( $run ) {
+			echo '<section class="wpmig-section" aria-labelledby="wpmig-run-title">';
+			/* translators: 1: run ID, 2: run type. */
+			echo '<h2 id="wpmig-run-title">' . esc_html( sprintf( __( 'Run #%1$d (%2$s)', 'webp-migrator' ), (int) $run['id'], 'rollback' === $run['type'] ? __( 'rollback', 'webp-migrator' ) : __( 'migration', 'webp-migrator' ) ) ) . '</h2>';
+			self::run_progress( $run );
+			self::run_controls( $run, false );
+			self::run_details( $run );
+			echo '</section>';
+		}
+		self::close();
+	}
+
+	/**
+	 * Step list with progress bars and the live log.
+	 *
+	 * @param array $run Run.
+	 */
+	private static function run_progress( array $run ): void {
+		$payload = Runner::status_payload( $run );
+		$log     = Logger::recent( (int) $run['id'], 0, 50 );
+		$last    = $log ? (int) end( $log )['id'] : 0;
+		printf(
+			'<div class="wpmig-run" data-wpmig-run="%1$d" data-status="%2$s" data-last-log="%3$d">',
+			(int) $run['id'],
+			esc_attr( (string) $run['status'] ),
+			(int) $last
+		);
+		echo '<p class="wpmig-run__head">' . esc_html__( 'Status:', 'webp-migrator' ) . ' <strong class="wpmig-run__status">' . esc_html( $payload['run']['status_label'] ) . '</strong></p>';
+		echo '<p class="wpmig-run__message" role="status" aria-live="polite">' . esc_html( (string) $run['message'] ) . '</p>';
+		echo '<ol class="wpmig-steps">';
+		if ( 'migrate' === $run['type'] ) {
+			echo '<li class="wpmig-step is-done"><span class="wpmig-step__label">' . esc_html( Labels::step( 'environment' ) ) . '</span> <span class="wpmig-step__state">' . esc_html__( 'Done', 'webp-migrator' ) . '</span></li>';
+		}
+		foreach ( $payload['steps'] as $step ) {
+			$pct = $step['total'] > 0 ? (int) min( 100, round( $step['done'] * 100 / $step['total'] ) ) : ( 'done' === $step['state'] ? 100 : 0 );
+			$id  = 'wpmig-step-' . $step['key'];
+			printf(
+				'<li class="wpmig-step is-%1$s" data-step="%2$s"><span class="wpmig-step__label" id="%3$s">%4$s</span> <span class="wpmig-step__state">%5$s</span> <progress max="100" value="%6$d" aria-labelledby="%3$s">%6$d%%</progress> <span class="wpmig-step__count">%7$s</span></li>',
+				esc_attr( $step['state'] ),
+				esc_attr( $step['key'] ),
+				esc_attr( $id ),
+				esc_html( $step['label'] ),
+				esc_html( 'done' === $step['state'] ? __( 'Done', 'webp-migrator' ) : ( 'current' === $step['state'] ? __( 'In progress', 'webp-migrator' ) : __( 'Not started', 'webp-migrator' ) ) ),
+				(int) $pct,
+				esc_html( $step['total'] > 0 ? number_format_i18n( $step['done'] ) . ' / ' . number_format_i18n( $step['total'] ) : '' )
+			);
+		}
+		echo '</ol>';
+		echo '<h3>' . esc_html__( 'Live log', 'webp-migrator' ) . '</h3>';
+		echo '<ul class="wpmig-log" aria-live="polite" aria-relevant="additions" tabindex="0">';
+		foreach ( $log as $entry ) {
+			printf(
+				'<li class="is-%1$s"><time>%2$s</time> %3$s</li>',
+				esc_attr( (string) $entry['level'] ),
+				esc_html( mysql2date( 'H:i:s', get_date_from_gmt( (string) $entry['created_at'] ) ) ),
+				esc_html( (string) $entry['message'] )
+			);
+		}
+		echo '</ul>';
+		echo '</div>';
+	}
+
+	/**
+	 * Buttons for the run's state.
+	 *
+	 * @param array $run     Run.
+	 * @param bool  $compact Dashboard variant.
+	 */
+	private static function run_controls( array $run, bool $compact ): void {
+		$id = (int) $run['id'];
+		echo '<div class="wpmig-controls">';
+		switch ( $run['status'] ) {
+			case 'running':
+				self::control_button( $id, 'pause', __( 'Pause', 'webp-migrator' ) );
+				self::control_button( $id, 'cancel', __( 'Cancel', 'webp-migrator' ), 'button button-link-delete', __( 'Cancel this run? Images converted so far keep working; you can start a new run later.', 'webp-migrator' ) );
+				break;
+			case 'paused':
+				self::control_button( $id, 'resume', __( 'Resume', 'webp-migrator' ), 'button button-primary' );
+				self::control_button( $id, 'cancel', __( 'Cancel', 'webp-migrator' ), 'button button-link-delete', __( 'Cancel this run?', 'webp-migrator' ) );
+				break;
+			case 'awaiting':
+				if ( $compact ) {
+					echo '<a class="button button-primary" href="' . esc_url( Admin::url( 'migration', array( 'run' => $id ) ) ) . '">' . esc_html__( 'Review and continue', 'webp-migrator' ) . '</a>';
+				} elseif ( 'replace' === $run['step'] ) {
+					self::control_button( $id, 'proceed', __( 'Apply replacements', 'webp-migrator' ), 'button button-primary' );
+					self::control_button( $id, 'cancel', __( 'Cancel', 'webp-migrator' ), 'button button-link-delete', __( 'Cancel this run?', 'webp-migrator' ) );
+				} elseif ( 'trash' === $run['step'] ) {
+					self::control_button( $id, 'trash', __( 'Move originals of verified images to Trash', 'webp-migrator' ), 'button button-primary', __( 'Move the originals of all verified images (and images you force-selected) to the plugin Trash? You can restore them from the Trash page.', 'webp-migrator' ) );
+					self::control_button( $id, 'finish', __( 'Finish and keep originals for now', 'webp-migrator' ) );
+				}
+				break;
+		}
+		echo '</div>';
+	}
+
+	/**
+	 * Step details: preview counts, cache results, verification summary.
+	 *
+	 * @param array $run Run.
+	 */
+	private static function run_details( array $run ): void {
+		$state = $run['state'];
+
+		$scan = $state['scan'] ?? array();
+		if ( isset( $scan['total'] ) ) {
+			echo '<h3>' . esc_html__( 'Scan summary', 'webp-migrator' ) . '</h3><p>' . esc_html(
+				sprintf(
+					/* translators: 1: attachments scanned, 2: queued, 3: earlier conversions adopted, 4: skipped. */
+					__( '%1$d attachments scanned: %2$d queued for conversion, %3$d earlier conversions picked up, %4$d skipped (not convertible).', 'webp-migrator' ),
+					(int) $scan['done'],
+					(int) $scan['queued'],
+					(int) $scan['adopted'],
+					(int) $scan['skipped']
+				)
+			) . '</p>';
+		}
+		$convert = $state['convert'] ?? array();
+		if ( isset( $convert['total'] ) ) {
+			echo '<h3>' . esc_html__( 'Conversion', 'webp-migrator' ) . '</h3><p>' . esc_html(
+				sprintf(
+					/* translators: 1: converted, 2: skipped, 3: failed. */
+					__( '%1$d converted, %2$d skipped, %3$d failed.', 'webp-migrator' ),
+					(int) $convert['converted'],
+					(int) $convert['skipped'],
+					(int) $convert['failed']
+				)
+			) . ' <a href="' . esc_url( Admin::url( 'images' ) ) . '">' . esc_html__( 'View images', 'webp-migrator' ) . '</a></p>';
+		}
+
+		foreach ( array( 'preview', 'replace', 'reverse_replace' ) as $step ) {
+			$s = $state[ $step ] ?? array();
+			if ( empty( $s['stats'] ) && ! isset( $s['tables'] ) ) {
+				continue;
+			}
+			echo '<h3>' . esc_html( 'preview' === $step ? __( 'Dry-run preview', 'webp-migrator' ) : Labels::step( $step ) ) . '</h3>';
+			if ( empty( $s['stats'] ) ) {
+				echo '<p>' . esc_html__( 'No references found so far.', 'webp-migrator' ) . '</p>';
+				continue;
+			}
+			echo '<table class="widefat striped wpmig-stats"><thead><tr>';
+			echo '<th scope="col">' . esc_html__( 'Table and column', 'webp-migrator' ) . '</th>';
+			echo '<th scope="col" class="num">' . esc_html__( 'Rows', 'webp-migrator' ) . '</th>';
+			echo '<th scope="col" class="num">' . esc_html__( 'References', 'webp-migrator' ) . '</th>';
+			echo '<th scope="col" class="num">' . esc_html__( 'Unchangeable', 'webp-migrator' ) . '</th>';
+			echo '<th scope="col" class="num">' . esc_html__( 'Other domains', 'webp-migrator' ) . '</th>';
+			echo '</tr></thead><tbody>';
+			$totals = array( 0, 0, 0, 0 );
+			foreach ( $s['stats'] as $key => $row ) {
+				printf(
+					'<tr><td><code>%1$s</code></td><td class="num">%2$s</td><td class="num">%3$s</td><td class="num">%4$s</td><td class="num">%5$s</td></tr>',
+					esc_html( (string) $key ),
+					esc_html( number_format_i18n( (int) $row['rows'] ) ),
+					esc_html( number_format_i18n( (int) $row['refs'] ) ),
+					esc_html( number_format_i18n( (int) $row['blocked'] ) ),
+					esc_html( number_format_i18n( (int) $row['foreign'] ) )
+				);
+				$totals[0] += (int) $row['rows'];
+				$totals[1] += (int) $row['refs'];
+				$totals[2] += (int) $row['blocked'];
+				$totals[3] += (int) $row['foreign'];
+			}
+			printf(
+				'</tbody><tfoot><tr><th scope="row">%1$s</th><td class="num">%2$s</td><td class="num">%3$s</td><td class="num">%4$s</td><td class="num">%5$s</td></tr></tfoot></table>',
+				esc_html__( 'Total', 'webp-migrator' ),
+				esc_html( number_format_i18n( $totals[0] ) ),
+				esc_html( number_format_i18n( $totals[1] ) ),
+				esc_html( number_format_i18n( $totals[2] ) ),
+				esc_html( number_format_i18n( $totals[3] ) )
+			);
+			if ( 'preview' !== $step ) {
+				echo '<p>' . esc_html(
+					sprintf(
+						/* translators: 1: cells changed, 2: conflicts. */
+						__( '%1$d cells changed, %2$d conflicts.', 'webp-migrator' ),
+						(int) ( $s['changed'] ?? 0 ),
+						(int) ( $s['conflicts'] ?? 0 )
+					)
+				) . '</p>';
+			} elseif ( $totals[2] || $totals[3] ) {
+				echo '<p><a href="' . esc_url( Admin::url( 'reports', array( 'type' => $totals[2] ? 'unchangeable' : 'foreign_host' ) ) ) . '">' . esc_html__( 'See the details in Reports', 'webp-migrator' ) . '</a></p>';
+			}
+		}
+
+		$caches = $state['caches'] ?? array();
+		if ( isset( $caches['results'] ) ) {
+			echo '<h3>' . esc_html__( 'Caches', 'webp-migrator' ) . '</h3><ul class="wpmig-list">';
+			foreach ( (array) $caches['results'] as $result ) {
+				printf(
+					'<li>%1$s: %2$s</li>',
+					esc_html( (string) $result['label'] ),
+					'done' === $result['status'] ? esc_html__( 'cleared', 'webp-migrator' ) : esc_html__( 'failed (see log)', 'webp-migrator' )
+				);
+			}
+			echo '</ul><p>' . esc_html__( 'Please also do these steps manually:', 'webp-migrator' ) . '</p><ul class="wpmig-list">';
+			foreach ( Cache_Purger::manual_steps() as $step ) {
+				echo '<li>' . esc_html( $step ) . '</li>';
+			}
+			echo '</ul>';
+		}
+
+		$verify = $state['verify'] ?? array();
+		if ( isset( $verify['verified'] ) ) {
+			echo '<h3>' . esc_html__( 'Verification', 'webp-migrator' ) . '</h3><p>' . esc_html(
+				sprintf(
+					/* translators: 1: verified, 2: needs review. */
+					__( '%1$d images verified, %2$d need review.', 'webp-migrator' ),
+					(int) $verify['verified'],
+					(int) $verify['review']
+				)
+			) . '</p>';
+			if ( (int) $verify['review'] ) {
+				echo '<p>' . esc_html__( 'Images that need review still have old references (listed in Reports). Retry the replacement, edit the content, dismiss the finding, or force-move their originals to the Trash; the redirect safety net covers old URLs.', 'webp-migrator' ) . ' <a href="' . esc_url( Admin::url( 'reports' ) ) . '">' . esc_html__( 'Open Reports', 'webp-migrator' ) . '</a></p>';
+			}
+		}
+
+		$trash = $state['trash'] ?? array();
+		if ( isset( $trash['total'] ) ) {
+			echo '<h3>' . esc_html__( 'Trash', 'webp-migrator' ) . '</h3><p>' . esc_html(
+				sprintf(
+					/* translators: 1: processed, 2: failed. */
+					__( 'Originals of %1$d images processed, %2$d could not be moved.', 'webp-migrator' ),
+					(int) $trash['done'],
+					(int) $trash['failed']
+				)
+			) . '</p>';
+		}
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Images
+	 * ------------------------------------------------------------------- */
+
+	/**
+	 * Images page (list, files view, rollback confirmation).
+	 */
+	public static function images(): void {
+		self::guard();
+		$view = isset( $_GET['view'] ) ? sanitize_key( wp_unslash( $_GET['view'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view.
+
+		if ( 'files' === $view ) {
+			self::image_files( isset( $_GET['item'] ) ? absint( wp_unslash( $_GET['item'] ) ) : 0 ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			return;
+		}
+		if ( 'rollback' === $view ) {
+			self::rollback_confirm( isset( $_GET['attachment'] ) ? absint( wp_unslash( $_GET['attachment'] ) ) : 0 ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			return;
+		}
+
+		self::open( __( 'Images', 'webp-migrator' ) );
+		$table = new Images_Table();
+		$table->prepare_items();
+		$table->views();
+		echo '<form method="post" action="' . esc_url( Admin::url( 'images' ) ) . '">';
+		if ( isset( $_REQUEST['status'] ) && is_scalar( $_REQUEST['status'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			echo '<input type="hidden" name="status" value="' . esc_attr( sanitize_key( wp_unslash( $_REQUEST['status'] ) ) ) . '" />'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		}
+		$table->search_box( __( 'Search images', 'webp-migrator' ), 'wpmig-images' );
+		$table->display();
+		echo '</form>';
+		echo '<p class="description">' . esc_html__( 'Rolled-back images are not converted again unless you retry them. Excluded images are never converted.', 'webp-migrator' ) . '</p>';
+		self::close();
+	}
+
+	/**
+	 * Old → new file map of one item.
+	 *
+	 * @param int $item_id Item.
+	 */
+	private static function image_files( int $item_id ): void {
+		$item = $item_id ? Repository::get_item( $item_id ) : null;
+		self::open( __( 'Image files', 'webp-migrator' ) );
+		echo '<p><a href="' . esc_url( Admin::url( 'images' ) ) . '">&larr; ' . esc_html__( 'Back to images', 'webp-migrator' ) . '</a></p>';
+		if ( ! $item ) {
+			echo '<p>' . esc_html__( 'Image not found.', 'webp-migrator' ) . '</p>';
+			self::close();
+			return;
+		}
+		$aid = (int) $item['attachment_id'];
+		echo '<p>' . esc_html(
+			sprintf(
+				/* translators: 1: title, 2: attachment ID, 3: status. */
+				__( '%1$s (ID %2$d) — %3$s', 'webp-migrator' ),
+				get_the_title( $aid ),
+				$aid,
+				Labels::status( (string) $item['status'] )
+			)
+		) . '</p>';
+		$files = Repository::files_for_item( $item_id );
+		if ( ! $files ) {
+			echo '<p>' . esc_html__( 'No files recorded for this image.', 'webp-migrator' ) . '</p>';
+		} else {
+			echo '<table class="widefat striped"><thead><tr>';
+			foreach ( array( __( 'Kind', 'webp-migrator' ), __( 'Old file', 'webp-migrator' ), __( 'New file', 'webp-migrator' ), __( 'Before', 'webp-migrator' ), __( 'After', 'webp-migrator' ), __( 'Status', 'webp-migrator' ) ) as $head ) {
+				echo '<th scope="col">' . esc_html( $head ) . '</th>';
+			}
+			echo '</tr></thead><tbody>';
+			foreach ( $files as $file ) {
+				printf(
+					'<tr><td>%1$s</td><td><code>%2$s</code></td><td><code>%3$s</code></td><td>%4$s</td><td>%5$s</td><td>%6$s</td></tr>',
+					esc_html( str_replace( ',', ', ', (string) $file['kind'] ) ),
+					esc_html( (string) $file['old_rel'] ),
+					esc_html( '' !== (string) $file['new_rel'] ? (string) $file['new_rel'] : '—' ),
+					esc_html( $file['old_bytes'] ? size_format( (int) $file['old_bytes'], 1 ) : '—' ),
+					esc_html( $file['new_bytes'] ? size_format( (int) $file['new_bytes'], 1 ) : '—' ),
+					esc_html( (string) $file['status'] . ( '' !== (string) $file['error'] ? ' (' . $file['error'] . ')' : '' ) )
+				);
+			}
+			echo '</tbody></table>';
+			echo '<p class="description">' . esc_html__( 'Paths are relative to the uploads folder.', 'webp-migrator' ) . '</p>';
+		}
+		self::close();
+	}
+
+	/**
+	 * Rollback confirmation for one attachment.
+	 *
+	 * @param int $aid Attachment.
+	 */
+	private static function rollback_confirm( int $aid ): void {
+		$item = $aid ? Repository::get_item_by_attachment( $aid ) : null;
+		self::open( __( 'Roll back image', 'webp-migrator' ) );
+		if ( ! $item || ! Rollback::can_rollback( $item ) ) {
+			echo '<p>' . esc_html__( 'This image cannot be rolled back.', 'webp-migrator' ) . '</p>';
+			self::close();
+			return;
+		}
+		echo '<p>' . esc_html(
+			sprintf(
+				/* translators: 1: title, 2: ID. */
+				__( 'Roll back “%1$s” (ID %2$d)? The original files are moved back, references are changed back to the old file names, the attachment record is restored, caches are cleared and the WebP files are deleted.', 'webp-migrator' ),
+				get_the_title( $aid ),
+				$aid
+			)
+		) . '</p>';
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+		self::post_fields( 'wpmig_rollback', 'wpmig_rollback_' . $aid );
+		echo '<input type="hidden" name="attachment_id" value="' . (int) $aid . '" />';
+		submit_button( __( 'Roll back', 'webp-migrator' ), 'primary', 'submit', false );
+		echo ' <a class="button" href="' . esc_url( Admin::url( 'images' ) ) . '">' . esc_html__( 'Cancel', 'webp-migrator' ) . '</a>';
+		echo '</form>';
+		self::close();
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Reports
+	 * ------------------------------------------------------------------- */
+
+	/**
+	 * Reports page.
+	 */
+	public static function reports(): void {
+		self::guard();
+		self::open( __( 'Reports', 'webp-migrator' ) );
+		$table   = new Findings_Table();
+		$current = $table->type();
+		$counts  = Repository::finding_counts();
+
+		echo '<nav class="nav-tab-wrapper" aria-label="' . esc_attr__( 'Report types', 'webp-migrator' ) . '">';
+		foreach ( Labels::finding_types() as $type => $label ) {
+			printf(
+				'<a href="%1$s" class="nav-tab%2$s"%3$s>%4$s <span class="count">(%5$s)</span></a>',
+				esc_url( Admin::url( 'reports', array( 'type' => $type ) ) ),
+				$current === $type ? ' nav-tab-active' : '',
+				$current === $type ? ' aria-current="page"' : '',
+				esc_html( $label ),
+				esc_html( number_format_i18n( $counts[ $type ] ?? 0 ) )
+			);
+		}
+		echo '</nav>';
+
+		$descriptions = array(
+			'remaining_ref' => __( 'Old file references that are still in the database after replacement. Edit the content, retry the replacement, dismiss, or force-move the originals to the Trash.', 'webp-migrator' ),
+			'foreign_host'  => __( 'References to your files on other domains. They were left unchanged, because they may be links to other WordPress sites. Add the host to the allowlist in Settings if it is yours.', 'webp-migrator' ),
+			'file_ref'      => __( 'Theme and plugin files that mention old upload paths. These files are never edited; update them by hand.', 'webp-migrator' ),
+			'orphan'        => __( 'Image files in uploads that belong to no attachment. Nothing was changed.', 'webp-migrator' ),
+			'unchangeable'  => __( 'Data that references converted images but cannot be changed safely (custom-serialized objects, corrupt serialized data, unexpected encodings).', 'webp-migrator' ),
+			'encoded'       => __( 'Base64 or compressed values that seem to contain old upload URLs. They were not changed.', 'webp-migrator' ),
+			'conflict'      => __( 'Rows that changed while they were being updated, or could not be written.', 'webp-migrator' ),
+			'no_pk'         => __( 'Tables without a single-column primary key cannot be updated safely and were not scanned.', 'webp-migrator' ),
+		);
+		echo '<p class="description">' . esc_html( $descriptions[ $current ] ?? '' ) . '</p>';
+
+		echo '<div class="wpmig-report-actions">';
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="wpmig-inline-form">';
+		self::post_fields( 'wpmig_export', 'wpmig_export' );
+		echo '<input type="hidden" name="type" value="' . esc_attr( $current ) . '" />';
+		submit_button( __( 'Export CSV', 'webp-migrator' ), 'secondary', 'submit', false );
+		echo '</form>';
+		if ( 'remaining_ref' === $current && ( Repository::status_counts()['needs_review'] ?? 0 ) ) {
+			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="wpmig-inline-form">';
+			self::post_fields( 'wpmig_retry_review', 'wpmig_retry_review' );
+			submit_button( __( 'Retry replacement for all images that need review', 'webp-migrator' ), 'secondary', 'submit', false );
+			echo '</form>';
+		}
+		$show_dismissed = ! empty( $_GET['dismissed'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		printf(
+			'<a class="button-link" href="%1$s">%2$s</a>',
+			esc_url( Admin::url( 'reports', array( 'type' => $current, 'dismissed' => $show_dismissed ? 0 : 1 ) ) ),
+			$show_dismissed ? esc_html__( 'Hide dismissed', 'webp-migrator' ) : esc_html__( 'Show dismissed', 'webp-migrator' )
+		);
+		echo '</div>';
+
+		$table->prepare_items();
+		echo '<form method="post" action="' . esc_url( Admin::url( 'reports', array( 'type' => $current ) ) ) . '">';
+		echo '<input type="hidden" name="type" value="' . esc_attr( $current ) . '" />';
+		$table->display();
+		echo '</form>';
+		self::close();
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Trash
+	 * ------------------------------------------------------------------- */
+
+	/**
+	 * Trash page.
+	 */
+	public static function trash(): void {
+		self::guard();
+		self::open( __( 'Trash', 'webp-migrator' ) );
+		$groups = Trash::groups();
+		$days   = (int) Settings::get( 'trash_retention_days' );
+		echo '<p>' . esc_html(
+			$days > 0
+				/* translators: %d: days. */
+				? sprintf( _n( 'Originals are deleted permanently %d day after they were moved here.', 'Originals are deleted permanently %d days after they were moved here.', $days, 'webp-migrator' ), $days )
+				: __( 'Automatic purging is off; originals stay here until you delete them.', 'webp-migrator' )
+		) . '</p>';
+		echo '<p class="description">' . esc_html__( 'The Trash folder is protected with index.php, .htaccess and web.config deny rules, and is excluded from all scans. On nginx, add the deny snippet from the Settings page.', 'webp-migrator' ) . '</p>';
+
+		if ( ! $groups ) {
+			echo '<p>' . esc_html__( 'The Trash is empty.', 'webp-migrator' ) . '</p>';
+			self::close();
+			return;
+		}
+		echo '<table class="widefat striped wpmig-trash"><thead><tr>';
+		foreach ( array( __( 'Run', 'webp-migrator' ), __( 'Images', 'webp-migrator' ), __( 'Files', 'webp-migrator' ), __( 'Size', 'webp-migrator' ), __( 'Moved', 'webp-migrator' ), __( 'Purge date', 'webp-migrator' ), __( 'Actions', 'webp-migrator' ) ) as $head ) {
+			echo '<th scope="col">' . esc_html( $head ) . '</th>';
+		}
+		echo '</tr></thead><tbody>';
+		foreach ( $groups as $group ) {
+			$run_id = (int) $group['run_id'];
+			echo '<tr>';
+			/* translators: %d: run ID. */
+			echo '<td>' . esc_html( $run_id ? sprintf( __( 'Run #%d', 'webp-migrator' ), $run_id ) : __( 'New uploads', 'webp-migrator' ) ) . '</td>';
+			echo '<td>' . esc_html( $run_id ? number_format_i18n( (int) $group['images'] ) : '—' ) . '</td>';
+			echo '<td>' . esc_html( number_format_i18n( (int) $group['files'] ) ) . '</td>';
+			echo '<td>' . esc_html( size_format( (int) $group['bytes'], 1 ) ) . '</td>';
+			echo '<td>' . esc_html( get_date_from_gmt( (string) $group['trashed_at'], get_option( 'date_format' ) ) ) . '</td>';
+			echo '<td>' . esc_html( $group['purge'] ? wp_date( get_option( 'date_format' ), (int) $group['purge'] ) : '—' ) . '</td>';
+			echo '<td class="wpmig-trash__actions">';
+			if ( $run_id ) {
+				echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="wpmig-inline-form">';
+				self::post_fields( 'wpmig_trash_restore', 'wpmig_trash' );
+				echo '<input type="hidden" name="run_id" value="' . (int) $run_id . '" />';
+				echo '<button type="submit" class="button" data-wpmig-confirm-message="' . esc_attr__( 'Restore this group? This is a full rollback: originals go back, references are reverted and the WebP files are deleted.', 'webp-migrator' ) . '">' . esc_html__( 'Restore (full rollback)', 'webp-migrator' ) . '</button>';
+				echo '</form>';
+			}
+			self::delete_form( 'wpmig_trash_delete', $run_id, __( 'Delete permanently', 'webp-migrator' ) );
+			echo '</td></tr>';
+		}
+		echo '</tbody></table>';
+
+		echo '<h2>' . esc_html__( 'Empty Trash', 'webp-migrator' ) . '</h2>';
+		echo '<p>' . esc_html__( 'Permanently deletes every original in the Trash. Those images can no longer be rolled back.', 'webp-migrator' ) . '</p>';
+		self::delete_form( 'wpmig_trash_empty', 0, __( 'Empty Trash', 'webp-migrator' ) );
+		self::close();
+	}
+
+	/**
+	 * Typed-confirmation delete form.
+	 *
+	 * @param string $action Action.
+	 * @param int    $run_id Run.
+	 * @param string $label  Button label.
+	 */
+	private static function delete_form( string $action, int $run_id, string $label ): void {
+		$id = 'wpmig-confirm-' . $action . '-' . $run_id;
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="wpmig-inline-form wpmig-delete-form">';
+		self::post_fields( $action, 'wpmig_trash' );
+		echo '<input type="hidden" name="run_id" value="' . (int) $run_id . '" />';
+		echo '<label for="' . esc_attr( $id ) . '">' . esc_html__( 'Type DELETE to confirm', 'webp-migrator' ) . '</label> ';
+		echo '<input type="text" id="' . esc_attr( $id ) . '" name="wpmig_confirm" class="small-text" autocomplete="off" data-wpmig-confirm="DELETE" required /> ';
+		echo '<button type="submit" class="button button-link-delete">' . esc_html( $label ) . '</button>';
+		echo '</form>';
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Settings and logs
+	 * ------------------------------------------------------------------- */
+
+	/**
+	 * Settings page.
+	 */
+	public static function settings(): void {
+		self::guard();
+		self::open( __( 'Settings', 'webp-migrator' ) );
+		settings_errors();
+		Settings_Page::render();
+		self::close();
+	}
+
+	/**
+	 * Logs page.
+	 */
+	public static function logs(): void {
+		self::guard();
+		self::open( __( 'Logs', 'webp-migrator' ) );
+		$table = new Logs_Table();
+		$table->prepare_items();
+		echo '<form method="get" action="' . esc_url( admin_url( 'admin.php' ) ) . '">';
+		echo '<input type="hidden" name="page" value="wpmig-logs" />';
+		$table->search_box( __( 'Search log', 'webp-migrator' ), 'wpmig-logs' );
+		$table->display();
+		echo '</form>';
+		self::close();
+	}
+}

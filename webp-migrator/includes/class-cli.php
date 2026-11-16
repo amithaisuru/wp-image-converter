@@ -1,0 +1,330 @@
+<?php
+/**
+ * WP-CLI commands.
+ *
+ * @package WebPMigrator
+ */
+
+namespace WebPMigrator;
+
+use WP_CLI;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Manage WebP migrations.
+ */
+final class CLI {
+
+	/**
+	 * Shows the environment check.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp webp-migrator check
+	 *
+	 * @param array $args       Args.
+	 * @param array $assoc_args Assoc args.
+	 */
+	public function check( $args, $assoc_args ) {
+		$check = Environment::check();
+		foreach ( array( 'blockers' => 'BLOCKER', 'warnings' => 'WARNING', 'info' => 'INFO' ) as $key => $label ) {
+			foreach ( $check[ $key ] as $entry ) {
+				WP_CLI::line( $label . ': ' . $entry['message'] );
+			}
+		}
+		if ( $check['blockers'] ) {
+			WP_CLI::error( 'The run cannot start.' );
+		}
+		WP_CLI::success( 'Ready.' );
+	}
+
+	/**
+	 * Starts a migration.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--auto]
+	 * : Continue automatically up to verification (skip the preview pause).
+	 *
+	 * [--yes]
+	 * : Confirm that you have a backup.
+	 *
+	 * @param array $args       Args.
+	 * @param array $assoc_args Assoc args.
+	 */
+	public function start( $args, $assoc_args ) {
+		WP_CLI::confirm( 'Do you have a current backup of the database and the uploads folder?', $assoc_args );
+		$run_id = Runner::start_migration( ! empty( $assoc_args['auto'] ) );
+		if ( is_wp_error( $run_id ) ) {
+			WP_CLI::error( $run_id->get_error_message() );
+		}
+		WP_CLI::success( sprintf( 'Run #%d started. Process it with "wp webp-migrator run".', $run_id ) );
+	}
+
+	/**
+	 * Processes the active run until it finishes or waits for input.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--continue]
+	 * : Apply replacements automatically when the preview is ready.
+	 *
+	 * @param array $args       Args.
+	 * @param array $assoc_args Assoc args.
+	 */
+	public function run( $args, $assoc_args ) {
+		$last_log = 0;
+		while ( true ) {
+			$run = Repository::get_active_run();
+			if ( ! $run ) {
+				WP_CLI::success( 'No active run.' );
+				return;
+			}
+			if ( 'awaiting' === $run['status'] ) {
+				if ( 'replace' === $run['step'] && ! empty( $assoc_args['continue'] ) ) {
+					Runner::proceed( (int) $run['id'] );
+					continue;
+				}
+				WP_CLI::line( (string) $run['message'] );
+				WP_CLI::success( sprintf( 'Run #%d is waiting at step "%s". Use "wp webp-migrator continue" or "wp webp-migrator trash".', $run['id'], $run['step'] ) );
+				return;
+			}
+			if ( 'paused' === $run['status'] ) {
+				WP_CLI::warning( sprintf( 'Run #%d is paused. Use "wp webp-migrator resume".', $run['id'] ) );
+				return;
+			}
+			$result = Runner::tick( 60 );
+			foreach ( Logger::recent( (int) $run['id'], $last_log, 100 ) as $entry ) {
+				$last_log = (int) $entry['id'];
+				WP_CLI::line( '[' . $entry['level'] . '] ' . $entry['message'] );
+			}
+			if ( 'locked' === $result ) {
+				WP_CLI::line( 'Another process holds the lock; waiting…' );
+				sleep( 5 );
+			}
+			$fresh = Repository::get_run( (int) $run['id'] );
+			if ( $fresh && in_array( $fresh['status'], array( 'completed', 'cancelled', 'failed' ), true ) ) {
+				WP_CLI::success( sprintf( 'Run #%d %s.', $fresh['id'], $fresh['status'] ) );
+				return;
+			}
+		}
+	}
+
+	/**
+	 * Shows the status of the active or latest run.
+	 *
+	 * @param array $args       Args.
+	 * @param array $assoc_args Assoc args.
+	 */
+	public function status( $args, $assoc_args ) {
+		$run = Repository::get_active_run() ?: Repository::latest_run();
+		if ( ! $run ) {
+			WP_CLI::line( 'No runs yet.' );
+			return;
+		}
+		$payload = Runner::status_payload( $run );
+		WP_CLI::line( sprintf( 'Run #%d (%s): %s, step %s', $run['id'], $run['type'], $run['status'], $run['step'] ) );
+		$rows = array();
+		foreach ( $payload['steps'] as $step ) {
+			$rows[] = array(
+				'step'     => $step['label'],
+				'state'    => $step['state'],
+				'progress' => $step['done'] . '/' . $step['total'],
+			);
+		}
+		\WP_CLI\Utils\format_items( 'table', $rows, array( 'step', 'state', 'progress' ) );
+		$counts = array();
+		foreach ( Repository::status_counts() as $status => $n ) {
+			$counts[] = array(
+				'status' => $status,
+				'images' => $n,
+			);
+		}
+		\WP_CLI\Utils\format_items( 'table', $counts, array( 'status', 'images' ) );
+	}
+
+	/**
+	 * Pauses the active run.
+	 */
+	public function pause() {
+		$this->control( 'pause' );
+	}
+
+	/**
+	 * Resumes the active run.
+	 */
+	public function resume() {
+		$this->control( 'resume' );
+	}
+
+	/**
+	 * Cancels the active run.
+	 */
+	public function cancel() {
+		$this->control( 'cancel' );
+	}
+
+	/**
+	 * Applies the replacements after the preview.
+	 *
+	 * @subcommand continue
+	 */
+	public function continue_() {
+		$run = Repository::get_active_run();
+		if ( ! $run || 'awaiting' !== $run['status'] || 'replace' !== $run['step'] ) {
+			WP_CLI::error( 'No run is waiting for the replacement step.' );
+		}
+		Runner::proceed( (int) $run['id'] );
+		WP_CLI::success( 'Continuing. Run "wp webp-migrator run".' );
+	}
+
+	/**
+	 * Moves originals of verified images to the Trash (explicit confirmation).
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--yes]
+	 * : Skip the confirmation.
+	 *
+	 * @param array $args       Args.
+	 * @param array $assoc_args Assoc args.
+	 */
+	public function trash( $args, $assoc_args ) {
+		$run = Repository::get_active_run();
+		if ( ! $run || 'awaiting' !== $run['status'] || 'trash' !== $run['step'] ) {
+			WP_CLI::error( 'No run is waiting for the trash step.' );
+		}
+		WP_CLI::confirm( 'Move the originals of verified images to the plugin Trash?', $assoc_args );
+		Runner::proceed( (int) $run['id'] );
+		$this->run( array(), array() );
+	}
+
+	/**
+	 * Finishes a run waiting at the trash step, keeping the originals.
+	 */
+	public function finish() {
+		$run = Repository::get_active_run();
+		if ( ! $run || ! Runner::finish( (int) $run['id'] ) ) {
+			WP_CLI::error( 'No run is waiting for the trash step.' );
+		}
+		WP_CLI::success( 'Finished.' );
+	}
+
+	/**
+	 * Compares every converted WebP with its original and lists damaged ones.
+	 *
+	 * Only files whose original is still in the uploads folder can be checked.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--format=<format>]
+	 * : "table" (default) or "ids" (space-separated attachment IDs, for `rollback`).
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp webp-migrator check-images
+	 *     wp webp-migrator rollback $(wp webp-migrator check-images --format=ids)
+	 *
+	 * @subcommand check-images
+	 * @param array $args       Args.
+	 * @param array $assoc_args Assoc args.
+	 */
+	public function check_images( $args, $assoc_args ) {
+		global $wpdb;
+		$ids_only = 'ids' === ( $assoc_args['format'] ?? 'table' );
+		$table    = Repository::table( 'files' );
+		$after    = 0;
+		$checked  = 0;
+		$no_check = 0;
+		$broken   = array();
+		do {
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, attachment_id, old_rel, new_rel FROM %i WHERE status = 'converted' AND created_by_plugin = 1 AND id > %d ORDER BY id ASC LIMIT 200", $table, $after ), ARRAY_A );
+			foreach ( (array) $rows as $row ) {
+				$after = (int) $row['id'];
+				$src   = Path_Guard::readable( 'uploads', (string) $row['old_rel'] );
+				$dst   = Path_Guard::readable( 'uploads', (string) $row['new_rel'] );
+				$mime  = is_wp_error( $src ) ? '' : Image_Inspector::detect_mime( $src );
+				$bytes = is_wp_error( $dst ) || '' === $mime ? false : file_get_contents( $dst ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+				$score = false === $bytes ? null : Pixel_Check::score( $src, $mime, $bytes );
+				if ( null === $score ) {
+					++$no_check;
+					continue;
+				}
+				++$checked;
+				if ( $score['row'] > Pixel_Check::MAX_ROW_ERROR || $score['mean'] > Pixel_Check::MAX_MEAN_ERROR ) {
+					$broken[] = array(
+						'attachment' => (int) $row['attachment_id'],
+						'file'       => (string) $row['new_rel'],
+						'worst_row'  => round( $score['row'], 3 ),
+						'mean'       => round( $score['mean'], 3 ),
+					);
+				}
+			}
+		} while ( $rows );
+
+		$aids = array_values( array_unique( wp_list_pluck( $broken, 'attachment' ) ) );
+		if ( $ids_only ) {
+			WP_CLI::line( implode( ' ', $aids ) );
+			return;
+		}
+		if ( $broken ) {
+			WP_CLI\Utils\format_items( 'table', $broken, array( 'attachment', 'file', 'worst_row', 'mean' ) );
+		}
+		WP_CLI::line( sprintf( 'Checked %d files, %d could not be checked (original or WebP missing).', $checked, $no_check ) );
+		if ( $broken ) {
+			WP_CLI::warning( sprintf( '%d damaged files in %d images: %s', count( $broken ), count( $aids ), implode( ' ', $aids ) ) );
+			return;
+		}
+		WP_CLI::success( 'No damaged WebP files found.' );
+	}
+
+	/**
+	 * Rolls back attachments.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <attachment-id>...
+	 * : Attachment IDs.
+	 *
+	 * @param array $args       Args.
+	 * @param array $assoc_args Assoc args.
+	 */
+	public function rollback( $args, $assoc_args ) {
+		$items = Repository::get_items_by_attachments( array_map( 'absint', $args ) );
+		$run   = Runner::start_rollback( wp_list_pluck( $items, 'id' ) );
+		if ( is_wp_error( $run ) ) {
+			WP_CLI::error( $run->get_error_message() );
+		}
+		WP_CLI::success( sprintf( 'Rollback run #%d started.', $run ) );
+		$this->run( array(), array() );
+	}
+
+	/**
+	 * Applies a control action to the active run.
+	 *
+	 * @param string $action Action.
+	 */
+	private function control( string $action ) {
+		$run = Repository::get_active_run();
+		if ( ! $run ) {
+			WP_CLI::error( 'No active run.' );
+		}
+		$ok = false;
+		switch ( $action ) {
+			case 'pause':
+				$ok = Runner::pause( (int) $run['id'] );
+				break;
+			case 'resume':
+				$ok = Runner::resume( (int) $run['id'] );
+				break;
+			case 'cancel':
+				$ok = Runner::cancel( (int) $run['id'] );
+				break;
+		}
+		if ( ! $ok ) {
+			WP_CLI::error( sprintf( 'Could not %s run #%d (status: %s).', $action, $run['id'], $run['status'] ) );
+		}
+		WP_CLI::success( sprintf( 'Run #%d: %s.', $run['id'], $action ) );
+	}
+}
