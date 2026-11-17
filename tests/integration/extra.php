@@ -80,5 +80,65 @@ switch ( $phase ) {
 		$score = \WebPMigrator\Pixel_Check::score( '/tmp/img/banner.jpg', 'image/jpeg', $keep );
 		$check( 'pixels: score of a good file is low', $score && $score['row'] < 0.05, wp_json_encode( $score ) );
 		break;
+
+	case 'precoded-before':
+		// After tools/wpmig_local_encode.py ran: every file of these attachments has a stored WebP.
+		$hashes = array();
+		foreach ( $args as $id ) {
+			$found = \WebPMigrator\Attachment_Converter::collect_files( (int) $id );
+			$check( "precoded #$id convertible", isset( $found['files'] ) );
+			foreach ( array_keys( $found['files'] ?? array() ) as $rel ) {
+				$abs   = \WebPMigrator\Path_Guard::readable( 'uploads', $rel );
+				$bytes = is_wp_error( $abs ) ? null : \WebPMigrator\Precoded::take( $rel, $abs );
+				$check( "precoded stored for $rel", null !== $bytes );
+				if ( null !== $bytes ) {
+					$hashes[ $rel ] = sha1( $bytes );
+				}
+			}
+		}
+		update_option( 'wpmig_test_precoded', $hashes, false );
+
+		// The upload endpoint refuses data that does not belong to the original.
+		wp_set_current_user( 1 );
+		$rel  = array_key_first( $hashes );
+		$id   = (int) $args[0];
+		$post = static function ( array $params, string $body ) {
+			$req = new WP_REST_Request( 'POST', '/wpmig/v1/offload/upload' );
+			$req->set_query_params( $params );
+			$req->set_body( $body );
+			$req->set_header( 'Content-Type', 'image/webp' );
+			return rest_do_request( $req );
+		};
+		$webp = \WebPMigrator\Precoded::take( $rel, \WebPMigrator\Path_Guard::readable( 'uploads', $rel ) );
+		$res  = $post( array( 'attachment' => $id, 'rel' => $rel, 'sha1' => str_repeat( 'a', 40 ) ), $webp );
+		$check( 'upload: wrong original checksum refused', 409 === $res->get_status(), (string) $res->get_status() );
+		$res = $post( array( 'attachment' => $id, 'rel' => $rel, 'sha1' => sha1_file( \WebPMigrator\Path_Guard::readable( 'uploads', $rel ) ) ), 'not a webp at all, just text' );
+		$check( 'upload: non-WebP body refused', 400 === $res->get_status(), (string) $res->get_status() );
+		$res = $post( array( 'attachment' => $id, 'rel' => '../../wp-config.php', 'sha1' => str_repeat( 'a', 40 ) ), $webp );
+		$check( 'upload: path outside the attachment refused', 404 === $res->get_status(), (string) $res->get_status() );
+		wp_set_current_user( 0 );
+		$res = $post( array( 'attachment' => $id, 'rel' => $rel, 'sha1' => str_repeat( 'a', 40 ) ), $webp );
+		$check( 'upload: anonymous request refused', in_array( $res->get_status(), array( 401, 403 ), true ), (string) $res->get_status() );
+		break;
+
+	case 'precoded-after':
+		// The run used the uploaded files byte for byte and cleaned them up.
+		$hashes = (array) get_option( 'wpmig_test_precoded', array() );
+		$check( 'precoded: hashes recorded', count( $hashes ) > 0 );
+		foreach ( $args as $id ) {
+			$check( "precoded #$id converted", 'image/webp' === get_post_mime_type( (int) $id ), get_post_mime_type( (int) $id ) );
+		}
+		global $wpdb;
+		$files = \WebPMigrator\Repository::table( 'files' );
+		foreach ( $hashes as $rel => $hash ) {
+			$new = (string) $wpdb->get_var( $wpdb->prepare( 'SELECT new_rel FROM %i WHERE old_rel = %s AND status = %s ORDER BY id DESC LIMIT 1', $files, $rel, 'converted' ) );
+			$abs = '' === $new ? '' : \WebPMigrator\Path_Guard::readable( 'uploads', $new );
+			$check( "precoded used for $rel", is_string( $abs ) && '' !== $abs && sha1_file( $abs ) === $hash, $new );
+		}
+		$check( 'precoded: store emptied', 0 === \WebPMigrator\Precoded::count(), (string) \WebPMigrator\Precoded::count() );
+		$logs = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE event = %s', \WebPMigrator\Repository::table( 'log' ), 'precoded' ) );
+		$check( 'precoded: logged', $logs === count( $args ), (string) $logs );
+		delete_option( 'wpmig_test_precoded' );
+		break;
 }
 echo "\n$phase: $checks checks, $fails failed\n";

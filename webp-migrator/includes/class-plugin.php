@@ -40,6 +40,7 @@ final class Plugin {
 		add_action( Runner::CRON_HOOK, array( Runner::class, 'cron_tick' ) );
 		add_action( Installer::DAILY_HOOK, array( Trash::class, 'purge_expired' ) );
 		add_action( 'rest_api_init', array( REST_Controller::class, 'register' ) );
+		add_action( 'rest_api_init', array( Offload_Controller::class, 'register' ) );
 		add_action( 'update_option_' . Settings::OPTION, array( $this, 'on_settings_updated' ) );
 		add_action( 'switch_blog', array( Path_Guard::class, 'reset' ) );
 		add_action( 'switch_blog', array( Settings::class, 'flush_cache' ) );

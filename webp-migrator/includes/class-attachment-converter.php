@@ -207,57 +207,43 @@ final class Attachment_Converter {
 	}
 
 	/**
-	 * Main conversion.
+	 * Every file of an attachment that would be converted (main, original_image,
+	 * sub-sizes, backups of edited versions). Reads only; changes nothing.
 	 *
-	 * @param int $item_id Item ID.
-	 * @param int $aid     Attachment ID.
-	 * @param int $run_id  Run ID.
+	 * @param int $aid Attachment ID.
+	 * @return array Either ['fail' => reason], ['skip' => reason] or
+	 *               ['mime', 'main_rel', 'meta', 'backups', 'files' => [rel => [kinds, critical]]].
 	 */
-	private static function convert( int $item_id, int $aid, int $run_id ): array {
+	public static function collect_files( int $aid ): array {
 		global $wpdb;
-		$skip = static function ( string $reason, string $detail = '' ) {
-			return array(
-				'status' => 'skipped',
-				'reason' => $reason,
-				'detail' => $detail,
-			);
-		};
-		$fail = static function ( string $reason, string $detail = '' ) {
-			return array(
-				'status' => 'failed',
-				'reason' => $reason,
-				'detail' => $detail,
-			);
-		};
-
 		$post = get_post( $aid );
 		if ( ! $post || 'attachment' !== $post->post_type ) {
-			return $fail( 'not_found' );
+			return array( 'fail' => 'not_found' );
 		}
 		$mime = (string) $post->post_mime_type;
 		if ( isset( self::SKIP_TYPES[ $mime ] ) ) {
-			return $skip( self::SKIP_TYPES[ $mime ] );
+			return array( 'skip' => self::SKIP_TYPES[ $mime ] );
 		}
 		if ( ! in_array( $mime, self::CONVERTIBLE, true ) ) {
-			return $skip( 'unsupported_type' );
+			return array( 'skip' => 'unsupported_type' );
 		}
 
 		$attached = (string) get_post_meta( $aid, '_wp_attached_file', true );
 		if ( '' === $attached ) {
-			return $skip( 'missing' );
+			return array( 'skip' => 'missing' );
 		}
 		if ( self::is_offloaded( $aid, $attached ) ) {
-			return $skip( 'offloaded' );
+			return array( 'skip' => 'offloaded' );
 		}
 		$main_rel = $attached;
 		if ( '/' === $attached[0] || preg_match( '#^[A-Za-z]:[\\\\/]#', $attached ) ) {
 			$main_rel = Path_Guard::rel_from_abs_uploads( $attached );
 			if ( null === $main_rel ) {
-				return $skip( 'outside_uploads' );
+				return array( 'skip' => 'outside_uploads' );
 			}
 		}
 		if ( ! Path_Guard::validate_rel( $main_rel ) ) {
-			return $skip( 'unsafe_path' );
+			return array( 'skip' => 'unsafe_path' );
 		}
 
 		$shared = (int) $wpdb->get_var(
@@ -269,15 +255,9 @@ final class Attachment_Converter {
 			)
 		);
 		if ( $shared > 0 ) {
-			return $skip( 'shared' );
+			return array( 'skip' => 'shared' );
 		}
 
-		$engine = Webp_Encoder::create( (string) Settings::get( 'engine' ) );
-		if ( is_wp_error( $engine ) ) {
-			return $fail( 'no_engine' );
-		}
-
-		// Collect every file: main, original_image, sub-sizes, backups (edited versions).
 		$meta    = wp_get_attachment_metadata( $aid, true );
 		$meta    = is_array( $meta ) ? $meta : array();
 		$backups = get_post_meta( $aid, '_wp_attachment_backup_sizes', true );
@@ -319,7 +299,56 @@ final class Attachment_Converter {
 			}
 		}
 		if ( ! isset( $files[ $main_rel ] ) ) {
-			return $skip( 'unsupported_type' );
+			return array( 'skip' => 'unsupported_type' );
+		}
+		return array(
+			'mime'     => $mime,
+			'main_rel' => $main_rel,
+			'meta'     => $meta,
+			'backups'  => $backups,
+			'files'    => $files,
+		);
+	}
+
+	/**
+	 * Main conversion.
+	 *
+	 * @param int $item_id Item ID.
+	 * @param int $aid     Attachment ID.
+	 * @param int $run_id  Run ID.
+	 */
+	private static function convert( int $item_id, int $aid, int $run_id ): array {
+		$skip = static function ( string $reason, string $detail = '' ) {
+			return array(
+				'status' => 'skipped',
+				'reason' => $reason,
+				'detail' => $detail,
+			);
+		};
+		$fail = static function ( string $reason, string $detail = '' ) {
+			return array(
+				'status' => 'failed',
+				'reason' => $reason,
+				'detail' => $detail,
+			);
+		};
+
+		$found = self::collect_files( $aid );
+		if ( isset( $found['fail'] ) ) {
+			return $fail( $found['fail'] );
+		}
+		if ( isset( $found['skip'] ) ) {
+			return $skip( $found['skip'] );
+		}
+		$mime     = $found['mime'];
+		$main_rel = $found['main_rel'];
+		$meta     = $found['meta'];
+		$backups  = $found['backups'];
+		$files    = $found['files'];
+
+		$engine = Webp_Encoder::create( (string) Settings::get( 'engine' ) );
+		if ( is_wp_error( $engine ) ) {
+			return $fail( 'no_engine' );
 		}
 
 		// Inspect everything before writing anything.
@@ -407,14 +436,21 @@ final class Attachment_Converter {
 			'lossless'       => (bool) Settings::get( 'lossless' ),
 			'max_megapixels' => $max_mpx,
 		);
-		$before = 0;
-		$after  = 0;
+		$before    = 0;
+		$after     = 0;
+		$precoded  = 0;
 		foreach ( $plan as $rel => $p ) {
 			if ( is_wp_error( $p['temp'] ) ) {
 				self::rollback_attempt( $item_id, $plan, false, $aid );
 				return $fail( 'unsafe_path' );
 			}
-			$bytes = $engine->encode( $p['abs'], $p['mime'], $opts );
+			// A WebP encoded and pixel-checked on another computer, bound to this exact original.
+			$bytes = Precoded::take( $rel, $p['abs'] );
+			if ( null === $bytes ) {
+				$bytes = $engine->encode( $p['abs'], $p['mime'], $opts );
+			} else {
+				++$precoded;
+			}
 			if ( is_wp_error( $bytes ) ) {
 				self::rollback_attempt( $item_id, $plan, false, $aid );
 				return $fail( in_array( $bytes->get_error_code(), array( 'wpmig_mismatch', 'wpmig_unverified' ), true ) ? 'validation' : 'encode', $bytes->get_error_message() );
@@ -480,8 +516,19 @@ final class Attachment_Converter {
 		// Switch the attachment record.
 		self::update_record( $aid, $main_rel, $meta, $backups, $plan );
 
-		foreach ( $plan as $p ) {
+		foreach ( $plan as $rel => $p ) {
 			Repository::update_file( (int) $p['id'], array( 'status' => 'converted' ) );
+			Precoded::forget( $rel );
+		}
+		if ( $precoded > 0 ) {
+			Logger::info(
+				'precoded',
+				/* translators: 1: number of files, 2: attachment ID. */
+				sprintf( __( 'Used %1$d WebP files encoded on another computer for attachment #%2$d.', 'webp-migrator' ), $precoded, $aid ),
+				array(),
+				$run_id,
+				$aid
+			);
 		}
 
 		return array(

@@ -43,6 +43,15 @@ Runs in small, resumable batches via WP-Cron, via progress requests while the ad
     wp webp-migrator finish
     wp webp-migrator rollback <attachment-id>...
 
+= Encoding on your own computer =
+
+If the server cannot encode reliably (WebP images with a grey or striped lower part usually mean the server's temp disk or memory ran out), encode on your computer instead with `tools/wpmig_local_encode.py` (Python 3.8+ and Pillow):
+
+    pip install pillow
+    python wpmig_local_encode.py --site https://example.com --user admin
+
+It asks for an Application Password (Users > Profile), downloads each original through the REST API, encodes it with the site's quality settings, compares it with the original and uploads it. Then start the migration as usual: the run uses the uploaded files and does everything else (replacement, verify, trash, rollback) on the server. An uploaded file is only used if its original is unchanged. `--dry-run --save DIR` encodes into a folder without uploading; `--clear` deletes uploaded files that were not used.
+
 = nginx =
 
 Pass missing image requests to WordPress so the redirect safety net works, and deny the trash folder. The Settings page shows both snippets with your exact paths, for example:

@@ -92,6 +92,24 @@ X cp /tmp/img/banner.jpg /tmp/img/fresh.jpg
 FRESH=$(X wp media import /tmp/img/fresh.jpg --porcelain)
 X wp eval-file /tests/extra.php upload "$FRESH" | tee /tmp/wpmig-upload.txt
 
+echo "== local encoding (tools/wpmig_local_encode.py)"
+X wp option patch update wpmig_settings convert_uploads 0
+X wp config set WP_ENVIRONMENT_TYPE local --quiet
+X cp /tmp/img/photo.jpg /tmp/img/local.jpg
+X cp /tmp/img/photo.png /tmp/img/local.png
+LJPG=$(X wp media import /tmp/img/local.jpg --porcelain)
+LPNG=$(X wp media import /tmp/img/local.png --porcelain)
+APPPW=$(X wp user application-password create admin local-encoder --porcelain)
+docker exec -d -w /var/www/html "$WP" php -S 0.0.0.0:8080
+sleep 2
+docker run --rm --network "$NET" -e WPMIG_APP_PASSWORD="$APPPW" -v "$ROOT/tools:/tools:ro" python:3.12-slim \
+	sh -c "pip install -q --root-user-action=ignore pillow && python /tools/wpmig_local_encode.py --site http://$WP:8080 --user admin --only $LJPG,$LPNG" \
+	| tee /tmp/wpmig-local-encode.log
+X wp eval-file /tests/extra.php precoded-before "$LJPG" "$LPNG" | tee /tmp/wpmig-precoded-before.txt
+X wp webp-migrator start --auto --yes
+X wp webp-migrator run
+X wp eval-file /tests/extra.php precoded-after "$LJPG" "$LPNG" | tee /tmp/wpmig-precoded-after.txt
+
 echo "== PHP notices/warnings from the plugin"
 X sh -c 'test -f wp-content/debug.log && grep -i "webp-migrator" wp-content/debug.log || echo "(none)"'
 
