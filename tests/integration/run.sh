@@ -103,12 +103,17 @@ APPPW=$(X wp user application-password create admin local-encoder --porcelain)
 docker exec -d -w /var/www/html "$WP" php -S 0.0.0.0:8080
 sleep 2
 docker run --rm --network "$NET" -e WPMIG_APP_PASSWORD="$APPPW" -v "$ROOT/tools:/tools:ro" python:3.12-slim \
-	sh -c "pip install -q --root-user-action=ignore pillow && python /tools/wpmig_local_encode.py --site http://$WP:8080 --user admin --only $LJPG,$LPNG" \
+	sh -c "pip install -q --root-user-action=ignore pillow && python /tools/wpmig_local_encode.py --site http://$WP:8080 --user admin --only $LJPG,$LPNG,$JPG" \
 	| tee /tmp/wpmig-local-encode.log
-X wp eval-file /tests/extra.php precoded-before "$LJPG" "$LPNG" | tee /tmp/wpmig-precoded-before.txt
+X wp eval-file /tests/extra.php precoded-before "$LJPG" "$LPNG" "$JPG" | tee /tmp/wpmig-precoded-before.txt
+X wp webp-migrator start --yes
+X wp webp-migrator run
+X wp webp-migrator status
+X wp webp-migrator cancel
+X wp eval-file /tests/extra.php statuses "$LJPG" "$LPNG" "$JPG"
 X wp webp-migrator start --auto --yes
 X wp webp-migrator run
-X wp eval-file /tests/extra.php precoded-after "$LJPG" "$LPNG" | tee /tmp/wpmig-precoded-after.txt
+X wp eval-file /tests/extra.php precoded-after "$LJPG" "$LPNG" "$JPG" | tee /tmp/wpmig-precoded-after.txt
 
 echo "== PHP notices/warnings from the plugin"
 X sh -c 'test -f wp-content/debug.log && grep -i "webp-migrator" wp-content/debug.log || echo "(none)"'

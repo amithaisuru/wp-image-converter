@@ -138,7 +138,19 @@ switch ( $phase ) {
 		$check( 'precoded: store emptied', 0 === \WebPMigrator\Precoded::count(), (string) \WebPMigrator\Precoded::count() );
 		$logs = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE event = %s', \WebPMigrator\Repository::table( 'log' ), 'precoded' ) );
 		$check( 'precoded: logged', $logs === count( $args ), (string) $logs );
+		$again = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE event = %s', \WebPMigrator\Repository::table( 'log' ), 'scan_reconvert' ) );
+		$check( 'precoded: rolled-back image converted again', 1 === $again, (string) $again );
+		// The first run was cancelled after converting; the second run must finish these images.
+		foreach ( \WebPMigrator\Repository::get_items_by_attachments( array_map( 'intval', $args ) ) as $aid => $item ) {
+			$check( "cancelled run finished for #$aid", in_array( $item['status'], array( 'replaced', 'verified', 'needs_review' ), true ), (string) $item['status'] );
+		}
 		delete_option( 'wpmig_test_precoded' );
+		break;
+
+	case 'statuses':
+		foreach ( \WebPMigrator\Repository::get_items_by_attachments( array_map( 'intval', $args ) ) as $aid => $item ) {
+			echo "#$aid: {$item['status']}\n";
+		}
 		break;
 }
 echo "\n$phase: $checks checks, $fails failed\n";

@@ -460,6 +460,11 @@ final class Runner {
 				'skipped' => 0,
 			);
 		}
+		$state += array(
+			'reconvert' => 0, // Runs started before these counters existed.
+			'held'      => array(),
+			'no_upload' => 0,
+		);
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT ID, post_mime_type FROM {$wpdb->posts} WHERE post_type = 'attachment' AND ID > %d AND post_mime_type IN (" . Repository::placeholders( $mimes ) . ') ORDER BY ID ASC LIMIT 500',
@@ -468,10 +473,35 @@ final class Runner {
 			ARRAY_A
 		);
 		if ( ! $rows ) {
+			if ( $state['reconvert'] ) {
+				Logger::info(
+					'scan_reconvert',
+					/* translators: %d: number of images. */
+					sprintf( __( '%d rolled-back images are converted again because WebP files were uploaded for them.', 'webp-migrator' ), (int) $state['reconvert'] ),
+					array(),
+					$run_id
+				);
+			}
+			if ( $state['held'] ) {
+				$parts = array();
+				foreach ( $state['held'] as $status => $n ) {
+					$parts[] = sprintf( '%s: %d', Labels::status( (string) $status ), (int) $n );
+				}
+				Logger::info(
+					'scan_held',
+					/* translators: 1: list like "Rolled back: 12, Excluded: 3", 2: number of images. */
+					sprintf( __( 'Not queued because of their status: %1$s. Rolled back without uploaded WebP files: %2$d.', 'webp-migrator' ), implode( ', ', $parts ), (int) $state['no_upload'] ),
+					array(
+						'held'      => $state['held'],
+						'no_upload' => (int) $state['no_upload'],
+					),
+					$run_id
+				);
+			}
 			Logger::info(
 				'scan_done',
-				/* translators: 1: queued, 2: skipped. */
-				sprintf( __( 'Scan finished: %1$d images queued, %2$d skipped.', 'webp-migrator' ), (int) $state['queued'] + (int) $state['adopted'], (int) $state['skipped'] ),
+				/* translators: 1: queued, 2: skipped, 3: number of files. */
+				sprintf( __( 'Scan finished: %1$d images queued, %2$d skipped. WebP files uploaded from another computer: %3$d.', 'webp-migrator' ), (int) $state['queued'] + (int) $state['adopted'], (int) $state['skipped'], Precoded::count() ),
 				array(),
 				$run_id
 			);
@@ -486,6 +516,13 @@ final class Runner {
 			$item = $existing[ $aid ] ?? null;
 
 			if ( isset( Attachment_Converter::SKIP_TYPES[ $mime ] ) ) {
+				if ( $item && 'converted' === $item['status'] ) {
+					// Converted earlier (so now image/webp) but references were never replaced,
+					// e.g. a cancelled run: this run finishes it.
+					Repository::update_item( (int) $item['id'], array( 'run_id' => $run_id ) );
+					++$state['adopted'];
+					continue;
+				}
 				if ( ! $item ) {
 					Repository::insert_item(
 						array(
@@ -512,7 +549,21 @@ final class Runner {
 				++$state['queued'];
 				continue;
 			}
-			switch ( $item['status'] ) {
+			$status = (string) $item['status'];
+			if ( 'restored' === $status ) {
+				if ( self::has_precoded( $aid ) ) {
+					// Rolled back earlier, but WebP files were since encoded for it on another computer:
+					// that is a deliberate request to convert it again.
+					$status = 'pending';
+					++$state['reconvert'];
+				} else {
+					++$state['no_upload'];
+				}
+			}
+			if ( ! in_array( $status, array( 'pending', 'failed', 'skipped', 'converted' ), true ) ) {
+				$state['held'][ $status ] = (int) ( $state['held'][ $status ] ?? 0 ) + 1;
+			}
+			switch ( $status ) {
 				case 'pending':
 				case 'failed':
 				case 'skipped':
@@ -534,6 +585,21 @@ final class Runner {
 					Repository::update_item( (int) $item['id'], array( 'run_id' => $run_id ) );
 					++$state['adopted'];
 					break;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether WebP files encoded on another computer wait for any file of an attachment.
+	 *
+	 * @param int $aid Attachment.
+	 */
+	private static function has_precoded( int $aid ): bool {
+		$plan = Attachment_Converter::collect_files( $aid );
+		foreach ( array_keys( (array) ( $plan['files'] ?? array() ) ) as $rel ) {
+			if ( Precoded::has( (string) $rel ) ) {
+				return true;
 			}
 		}
 		return false;

@@ -4,7 +4,7 @@ Tags: webp, images, media library, convert, optimization
 Requires at least: 6.4
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.0.1
+Stable tag: 1.0.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -50,7 +50,7 @@ If the server cannot encode reliably (WebP images with a grey or striped lower p
     pip install pillow
     python wpmig_local_encode.py --site https://example.com --user admin
 
-It asks for an Application Password (Users > Profile), downloads each original through the REST API, encodes it with the site's quality settings, compares it with the original and uploads it. Then start the migration as usual: the run uses the uploaded files and does everything else (replacement, verify, trash, rollback) on the server. An uploaded file is only used if its original is unchanged. `--dry-run --save DIR` encodes into a folder without uploading; `--clear` deletes uploaded files that were not used.
+It asks for an Application Password (Users > Profile), downloads each original through the REST API, encodes it with the site's quality settings, compares it with the original and uploads it. Then start the migration as usual: the run uses the uploaded files and does everything else (replacement, verify, trash, rollback) on the server. An uploaded file is only used if its original is unchanged. Images you rolled back earlier are converted again when WebP files were uploaded for them. `--dry-run --save DIR` encodes into a folder without uploading; `--clear` deletes uploaded files that were not used.
 
 = nginx =
 
@@ -87,6 +87,16 @@ Only URLs on this site's host (with and without `www`) or on hosts you add to th
 Tables and settings are removed only if "Delete data on uninstall" is enabled; the trash folder only if "Delete Trash on uninstall" is enabled. Converted images and updated references are never reverted.
 
 == Changelog ==
+
+= 1.0.4 =
+* Fix: images converted by a run that was cancelled before the replacement step were never finished by later runs.
+
+= 1.0.3 =
+* The scan log lists images it did not queue, by status, and how many uploaded WebP files the server sees.
+
+= 1.0.2 =
+* WebP files can be encoded on your own computer with tools/wpmig_local_encode.py and uploaded; the migration uses them instead of encoding on the server.
+* Rolled-back images are converted again when WebP files were uploaded for them.
 
 = 1.0.1 =
 * Every converted image is now decoded and compared with its original before it is used. Fixes damaged WebP files (correct top, noise or green bands below) when ImageMagick stopped decoding part-way, e.g. on a full server temp disk; such files are re-encoded with GD or the original is kept.
