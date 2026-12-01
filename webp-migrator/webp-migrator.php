@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       WebP Migrator
  * Description:       Converts Media Library images to WebP in place, rewrites every reference in the database, clears caches, verifies the result and keeps the originals in a restorable Trash.
- * Version:           1.2.0
+ * Version:           1.2.1
  * Requires at least: 6.4
  * Requires PHP:      7.4
  * License:           GPL-2.0-or-later
@@ -15,7 +15,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'WPMIG_VERSION', '1.2.0' );
+define( 'WPMIG_VERSION', '1.2.1' );
 define( 'WPMIG_DB_VERSION', '4' );
 define( 'WPMIG_MIN_PHP', '7.4' );
 define( 'WPMIG_MIN_WP', '6.4' );

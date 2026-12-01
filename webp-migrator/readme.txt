@@ -4,7 +4,7 @@ Tags: webp, images, media library, convert, optimization
 Requires at least: 6.4
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -110,6 +110,10 @@ Only URLs on this site's host (with and without `www`) or on hosts you add to th
 Tables and settings are removed only if "Delete data on uninstall" is enabled; the trash folder only if "Delete Trash on uninstall" is enabled. Converted images and updated references are never reverted.
 
 == Changelog ==
+
+= 1.2.1 =
+* Media usage: the summary is one table with a column for Media Library images and a column for files not in the Media Library (total first, then used, only in drafts/trashed posts/caches, unused), and the "Remove unused" box is a standard WordPress card. Both read correctly with WordPress admin styles alone.
+* Plugin styles and scripts are versioned by file time, so browsers and caches load the new files after an update.
 
 = 1.2.0 =
 * New: move unused images and unused files outside the Media Library to the plugin Trash from the Media usage page (selected or all), with a confirmation screen, safety re-checks and full restore (same attachment ID) from the Trash page. WP-CLI: `wp webp-migrator usage remove` and `usage restore`.

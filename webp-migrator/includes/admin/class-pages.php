@@ -692,10 +692,13 @@ final class Pages {
 			return;
 		}
 		$current = Usage_Table::current_view();
+		echo '<div class="wpmig-usage-top">';
 		self::usage_summary( $latest, $current );
 		if ( ! $active ) {
 			self::usage_remove_panel( $latest );
 		}
+		echo '</div>';
+		self::usage_notes( $latest );
 
 		$views        = Usage_Table::views_def();
 		$descriptions = array(
@@ -749,88 +752,90 @@ final class Pages {
 	}
 
 	/**
-	 * Summary of the latest scan: Media Library images and files not in the Media Library
-	 * as two separate totals with their breakdowns. Each row opens its list.
+	 * Summary of the latest scan as one table: a column per group (Media Library images,
+	 * files not in the Media Library) and a row per status, total first. The two columns never
+	 * overlap. Every number opens its list. Built from WordPress admin table markup, so it
+	 * reads correctly with core styles alone.
 	 *
 	 * @param array  $latest  Scan summary.
 	 * @param string $current Current list view.
 	 */
 	private static function usage_summary( array $latest, string $current ): void {
-		$groups = array(
+		$columns = array(
 			'library' => array(
-				'title' => __( 'Images in the Media Library', 'webp-migrator' ),
-				'help'  => __( 'Each image counts once, together with all its sizes.', 'webp-migrator' ),
-				'all'   => 'all',
-				'rows'  => array(
+				'title' => __( 'Media Library images', 'webp-migrator' ),
+				'views' => array(
+					'total'  => 'all',
 					'used'   => 'used',
 					'weak'   => 'weak',
 					'unused' => 'unused',
 				),
 			),
 			'stray'   => array(
-				'title' => __( 'Image files not in the Media Library', 'webp-migrator' ),
-				'help'  => __( 'Files in the uploads folder that no Media Library image owns. Counted on their own, never in the Media Library numbers.', 'webp-migrator' ),
-				'all'   => 'stray_all',
-				'rows'  => array(
+				'title' => __( 'Files not in the Media Library', 'webp-migrator' ),
+				'views' => array(
+					'total'  => 'stray_all',
 					'used'   => 'stray_used',
 					'weak'   => 'stray_weak',
 					'unused' => 'stray',
 				),
 			),
 		);
-		$labels = array(
+		$rows    = array(
+			'total'  => __( 'Total', 'webp-migrator' ),
 			'used'   => __( 'Used', 'webp-migrator' ),
 			'weak'   => __( 'Only in drafts, trashed posts or caches', 'webp-migrator' ),
 			'unused' => __( 'Unused', 'webp-migrator' ),
 		);
 
 		echo '<div class="wpmig-usage-summary">';
-		foreach ( $groups as $group => $def ) {
-			$total = 0;
-			foreach ( array_keys( $def['rows'] ) as $status ) {
-				$total += self::usage_count( $latest, $group, $status );
-			}
-			$title_id = 'wpmig-usage-' . $group;
-			echo '<section class="wpmig-usage-group" aria-labelledby="' . esc_attr( $title_id ) . '">';
-			printf(
-				'<h2 class="wpmig-usage-group__head" id="%1$s"><a href="%2$s"%3$s><span>%4$s</span> <span class="wpmig-usage-group__total">%5$s</span></a></h2>',
-				esc_attr( $title_id ),
-				esc_url( Admin::url( 'usage', array( 'usage' => $def['all'] ) ) ),
-				$current === $def['all'] ? ' aria-current="page"' : '',
-				esc_html( $def['title'] ),
-				esc_html( number_format_i18n( $total ) )
-			);
-			if ( $total > 0 ) {
-				echo '<div class="wpmig-usage-bar" aria-hidden="true">';
-				foreach ( array_keys( $def['rows'] ) as $status ) {
-					$pct = 100 * self::usage_count( $latest, $group, $status ) / $total;
-					if ( $pct > 0 ) {
-						echo '<span class="is-' . esc_attr( $status ) . '" style="width:' . esc_attr( number_format( max( 0.6, $pct ), 2, '.', '' ) ) . '%"></span>';
-					}
-				}
-				echo '</div>';
-			}
-			echo '<ul class="wpmig-usage-rows">';
-			foreach ( $def['rows'] as $status => $view ) {
-				$count = self::usage_count( $latest, $group, $status );
-				$bytes = 'unused' === $status ? self::usage_count( $latest, $group, $status, 'bytes' ) : 0;
-				printf(
-					'<li class="is-%1$s%2$s"><a href="%3$s"%4$s><span class="wpmig-usage-rows__dot" aria-hidden="true"></span><span class="wpmig-usage-rows__label">%5$s</span><span class="wpmig-usage-rows__size">%6$s</span><span class="wpmig-usage-rows__num">%7$s</span></a></li>',
-					esc_attr( $status ),
-					$current === $view ? ' is-current' : '',
-					esc_url( Admin::url( 'usage', array( 'usage' => $view ) ) ),
-					$current === $view ? ' aria-current="page"' : '',
-					esc_html( $labels[ $status ] ),
-					esc_html( $bytes ? size_format( $bytes, 1 ) : '' ),
-					esc_html( number_format_i18n( $count ) )
-				);
-			}
-			echo '</ul>';
-			echo '<p class="description">' . esc_html( $def['help'] ) . '</p>';
-			echo '</section>';
+		echo '<table class="widefat wpmig-usage-matrix">';
+		echo '<caption class="screen-reader-text">' . esc_html__( 'Images found by the last scan', 'webp-migrator' ) . '</caption>';
+		echo '<thead><tr><td></td>';
+		foreach ( $columns as $column ) {
+			echo '<th scope="col" class="num">' . esc_html( $column['title'] ) . '</th>';
 		}
+		echo '</tr></thead><tbody>';
+		foreach ( $rows as $row => $label ) {
+			echo '<tr class="is-' . esc_attr( $row ) . '">';
+			echo '<th scope="row"><span class="wpmig-dot is-' . esc_attr( $row ) . '" aria-hidden="true"></span>' . esc_html( $label ) . '</th>';
+			foreach ( $columns as $group => $column ) {
+				if ( 'total' === $row ) {
+					$count = self::usage_count( $latest, $group, 'used' ) + self::usage_count( $latest, $group, 'weak' ) + self::usage_count( $latest, $group, 'unused' );
+				} else {
+					$count = self::usage_count( $latest, $group, $row );
+				}
+				$view = $column['views'][ $row ];
+				$size = 'unused' === $row ? self::usage_count( $latest, $group, 'unused', 'bytes' ) : 0;
+				echo '<td class="num' . ( $current === $view ? ' is-current' : '' ) . '">';
+				if ( $count ) {
+					printf(
+						'<a href="%1$s"%2$s>%3$s</a>',
+						esc_url( Admin::url( 'usage', array( 'usage' => $view ) ) ),
+						$current === $view ? ' aria-current="page"' : '',
+						esc_html( number_format_i18n( $count ) )
+					);
+				} else {
+					echo '0';
+				}
+				if ( $size ) {
+					echo '<br><span class="description">' . esc_html( size_format( $size, 1 ) ) . '</span>';
+				}
+				echo '</td>';
+			}
+			echo '</tr>';
+		}
+		echo '</tbody></table>';
+		echo '<p class="description">' . esc_html__( 'Each Media Library image counts once, with all its sizes. Files not in the Media Library are files in the uploads folder that no Media Library image owns; they are counted on their own and never in the Media Library column.', 'webp-migrator' ) . '</p>';
 		echo '</div>';
+	}
 
+	/**
+	 * Notes about the latest scan: removed items, date, what was not checked.
+	 *
+	 * @param array $latest Scan summary.
+	 */
+	private static function usage_notes( array $latest ): void {
 		$removed_images = self::usage_count( $latest, 'library', 'removed' );
 		$removed_files  = self::usage_count( $latest, 'stray', 'removed' );
 		if ( $removed_images || $removed_files ) {
@@ -915,16 +920,18 @@ final class Pages {
 				'checked' => false,
 			),
 		);
-		echo '<form method="get" action="' . esc_url( admin_url( 'admin.php' ) ) . '" class="wpmig-remove-panel">';
+		echo '<div class="card wpmig-remove-panel">';
+		echo '<h2 class="title">' . esc_html__( 'Remove unused', 'webp-migrator' ) . '</h2>';
+		echo '<p>' . esc_html__( 'Tick what to move to the plugin Trash. Only what you tick is moved; the next screen lists it before anything moves, and everything can be restored.', 'webp-migrator' ) . '</p>';
+		echo '<form method="get" action="' . esc_url( admin_url( 'admin.php' ) ) . '">';
 		echo '<input type="hidden" name="page" value="wpmig-usage" />';
 		echo '<input type="hidden" name="view" value="remove" />';
 		echo '<input type="hidden" name="all" value="1" />';
-		echo '<fieldset><legend><h2>' . esc_html__( 'Remove unused', 'webp-migrator' ) . '</h2></legend>';
-		echo '<p class="description">' . esc_html__( 'Tick what to move to the plugin Trash. Only what you tick is moved. The next screen lists everything before anything moves, and all of it can be restored.', 'webp-migrator' ) . '</p>';
+		echo '<fieldset><legend class="screen-reader-text">' . esc_html__( 'What to remove', 'webp-migrator' ) . '</legend>';
 		foreach ( $options as $view => $option ) {
 			$id = 'wpmig-remove-' . $view;
 			printf(
-				'<label class="wpmig-remove-panel__option" for="%1$s"><input type="checkbox" id="%1$s" name="views[]" value="%2$s"%3$s%4$s /> <span><strong>%5$s</strong><br><span class="description">%6$s</span></span></label>',
+				'<p class="wpmig-remove-panel__option"><label for="%1$s"><input type="checkbox" id="%1$s" name="views[]" value="%2$s"%3$s%4$s /> <strong>%5$s</strong></label><br><span class="description">%6$s</span></p>',
 				esc_attr( $id ),
 				esc_attr( $view ),
 				$option['checked'] ? ' checked' : '',
@@ -933,8 +940,9 @@ final class Pages {
 				esc_html( $option['detail'] )
 			);
 		}
-		echo '<p><button type="submit" class="button" id="wpmig-remove-review">' . esc_html__( 'Review what will be moved…', 'webp-migrator' ) . '</button></p>';
-		echo '</fieldset></form>';
+		echo '</fieldset>';
+		echo '<p><button type="submit" class="button button-primary" id="wpmig-remove-review">' . esc_html__( 'Review what will be moved…', 'webp-migrator' ) . '</button></p>';
+		echo '</form></div>';
 	}
 
 	/**
@@ -970,32 +978,32 @@ final class Pages {
 		$library = in_array( 'unused', $views, true ) ? Usage_Cleanup::preview( array( 'unused' ), $ids, 0 ) : null;
 		$stray   = in_array( 'stray', $views, true ) ? Usage_Cleanup::preview( array( 'stray' ), $ids, 0 ) : null;
 		echo '<h2>' . esc_html__( 'What will be moved', 'webp-migrator' ) . '</h2>';
-		echo '<ul class="wpmig-remove-summary">';
+		echo '<div class="wpmig-remove-summary">';
 		if ( $library && $library['count'] ) {
-			echo '<li class="is-included"><strong>' . esc_html(
+			echo '<div class="notice notice-warning inline"><p><strong>' . esc_html(
 				/* translators: 1: number of images, 2: number of files, 3: size. */
 				sprintf( _n( '%1$s Media Library image (%2$s files, %3$s)', '%1$s Media Library images (%2$s files, %3$s)', $library['count'], 'webp-migrator' ), number_format_i18n( $library['count'] ), number_format_i18n( $library['files'] ), size_format( $library['bytes'], 1 ) ?: '0 B' )
-			) . '</strong> ' . esc_html__( 'are removed from the Media Library; their files go to the plugin Trash.', 'webp-migrator' ) . '</li>';
+			) . '</strong> ' . esc_html__( 'are removed from the Media Library; their files go to the plugin Trash.', 'webp-migrator' ) . '</p></div>';
 		}
 		if ( $stray && $stray['count'] ) {
-			echo '<li class="is-included"><strong>' . esc_html(
+			echo '<div class="notice notice-warning inline"><p><strong>' . esc_html(
 				/* translators: 1: number of files, 2: size. */
 				sprintf( _n( '%1$s file not in the Media Library (%2$s)', '%1$s files not in the Media Library (%2$s)', $stray['count'], 'webp-migrator' ), number_format_i18n( $stray['count'] ), size_format( $stray['bytes'], 1 ) ?: '0 B' )
-			) . '</strong> ' . esc_html__( 'go to the plugin Trash.', 'webp-migrator' ) . '</li>';
+			) . '</strong> ' . esc_html__( 'go to the plugin Trash.', 'webp-migrator' ) . '</p></div>';
 		}
 		if ( $all ) {
 			$left_library = self::usage_count( $scan, 'library', 'unused' );
 			$left_stray   = self::usage_count( $scan, 'stray', 'unused' );
 			if ( ! $library && $left_library ) {
 				/* translators: %s: number of images. */
-				echo '<li class="is-excluded">' . esc_html( sprintf( __( 'Not included: %s unused Media Library images. They stay in the Media Library.', 'webp-migrator' ), number_format_i18n( $left_library ) ) ) . '</li>';
+				echo '<div class="notice notice-success inline"><p>' . esc_html( sprintf( _n( 'Not included: %s unused Media Library image. It stays in the Media Library.', 'Not included: %s unused Media Library images. They stay in the Media Library.', $left_library, 'webp-migrator' ), number_format_i18n( $left_library ) ) ) . '</p></div>';
 			}
 			if ( ! $stray && $left_stray ) {
 				/* translators: %s: number of files. */
-				echo '<li class="is-excluded">' . esc_html( sprintf( __( 'Not included: %s unused files not in the Media Library. They stay where they are.', 'webp-migrator' ), number_format_i18n( $left_stray ) ) ) . '</li>';
+				echo '<div class="notice notice-success inline"><p>' . esc_html( sprintf( _n( 'Not included: %s unused file not in the Media Library. It stays where it is.', 'Not included: %s unused files not in the Media Library. They stay where they are.', $left_stray, 'webp-migrator' ), number_format_i18n( $left_stray ) ) ) . '</p></div>';
 			}
 		}
-		echo '</ul>';
+		echo '</div>';
 
 		$days = (int) Settings::get( 'trash_retention_days' );
 		echo '<ul class="wpmig-list">';

@@ -119,6 +119,17 @@ final class Admin {
 	}
 
 	/**
+	 * Asset version: plugin version plus the file's modification time, so a changed file
+	 * always gets a new URL and no browser or cache keeps serving the old one.
+	 *
+	 * @param string $file File name in assets/.
+	 */
+	private static function asset_version( string $file ): string {
+		$mtime = @filemtime( WPMIG_DIR . 'assets/' . $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a missing file just keeps the plugin version.
+		return WPMIG_VERSION . ( $mtime ? '.' . $mtime : '' );
+	}
+
+	/**
 	 * Enqueues assets on plugin pages only.
 	 *
 	 * @param string $hook Hook suffix.
@@ -127,8 +138,8 @@ final class Admin {
 		if ( ! in_array( $hook, self::$hooks, true ) ) {
 			return;
 		}
-		wp_enqueue_style( 'wpmig-admin', WPMIG_URL . 'assets/admin.css', array(), WPMIG_VERSION );
-		wp_enqueue_script( 'wpmig-admin', WPMIG_URL . 'assets/admin.js', array(), WPMIG_VERSION, true );
+		wp_enqueue_style( 'wpmig-admin', WPMIG_URL . 'assets/admin.css', array(), self::asset_version( 'admin.css' ) );
+		wp_enqueue_script( 'wpmig-admin', WPMIG_URL . 'assets/admin.js', array(), self::asset_version( 'admin.js' ), true );
 		wp_localize_script(
 			'wpmig-admin',
 			'wpmigAdmin',
