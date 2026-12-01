@@ -345,5 +345,9 @@ check( 'map exact', $umap->resolve( '2024/05/photo.jpg' ), array( array( 'file_i
 check( 'map variant', $umap->resolve( '2024/05/photo-1024x768.jpg' ), array( array( 'file_id' => 5, 'attachment_id' => 100, 'variant' => true ) ) );
 check( 'map no variant of stray file', $umap->resolve( '2024/05/stray-150x150.jpg' ), array() );
 
+// --- Media usage: removal input ---------------------------------------------------------------
+check( 'clean ids', \WebPMigrator\Usage_Cleanup::clean_ids( array( '3', 'x', 0, -2, 3, '7' ) ), array( 3, 7 ) );
+check( 'clean ids capped', count( \WebPMigrator\Usage_Cleanup::clean_ids( range( 1, 5000 ) ) ), \WebPMigrator\Usage_Cleanup::MAX_IDS );
+
 echo "\n$count checks, $fails failed\n";
 exit( $fails ? 1 : 0 );

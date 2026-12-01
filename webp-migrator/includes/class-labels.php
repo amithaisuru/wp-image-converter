@@ -149,6 +149,8 @@ final class Labels {
 			'db_ids'          => __( 'Find image IDs in the database', 'webp-migrator' ),
 			'code'            => __( 'Scan theme, plugin and CSS files', 'webp-migrator' ),
 			'summarize'       => __( 'Summarize', 'webp-migrator' ),
+			'remove'          => __( 'Move unused images to the Trash', 'webp-migrator' ),
+			'restore_removed' => __( 'Restore removed images', 'webp-migrator' ),
 			'done'            => __( 'Done', 'webp-migrator' ),
 		);
 		return $map[ $step ] ?? $step;
@@ -161,9 +163,10 @@ final class Labels {
 	 */
 	public static function usage_status( string $status ): string {
 		$map = array(
-			'used'   => __( 'Used', 'webp-migrator' ),
-			'weak'   => __( 'Only in drafts, trash or caches', 'webp-migrator' ),
-			'unused' => __( 'Unused', 'webp-migrator' ),
+			'used'    => __( 'Used', 'webp-migrator' ),
+			'weak'    => __( 'Only in drafts, trash or caches', 'webp-migrator' ),
+			'unused'  => __( 'Unused', 'webp-migrator' ),
+			'removed' => __( 'Moved to the Trash', 'webp-migrator' ),
 		);
 		return $map[ $status ] ?? $status;
 	}

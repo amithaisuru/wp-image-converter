@@ -31,6 +31,8 @@ $pages = array(
 	array( 'usage', array( 'usage' => 'used', 's' => 'photo' ) ),
 	array( 'usage', array( 'view' => 'where', 'attachment' => '6' ) ),
 	array( 'usage', array( 'view' => 'where', 'file' => '1' ) ),
+	array( 'usage', array( 'view' => 'remove', 'usage' => 'unused', 'all' => '1' ) ),
+	array( 'usage', array( 'view' => 'remove', 'usage' => 'stray', 'ids' => '1,2,3' ) ),
 	array( 'trash', array() ),
 	array( 'settings', array() ),
 	array( 'logs', array() ),

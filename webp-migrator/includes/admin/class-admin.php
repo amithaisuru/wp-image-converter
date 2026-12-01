@@ -91,6 +91,9 @@ final class Admin {
 		if ( isset( self::$hooks['images'] ) ) {
 			add_action( 'load-' . self::$hooks['images'], array( Actions::class, 'load_images' ) );
 		}
+		if ( isset( self::$hooks['usage'] ) ) {
+			add_action( 'load-' . self::$hooks['usage'], array( Actions::class, 'load_usage' ) );
+		}
 		if ( isset( self::$hooks['reports'] ) ) {
 			add_action( 'load-' . self::$hooks['reports'], array( Actions::class, 'load_reports' ) );
 		}

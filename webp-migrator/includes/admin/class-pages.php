@@ -19,6 +19,7 @@ use WebPMigrator\Rollback;
 use WebPMigrator\Runner;
 use WebPMigrator\Settings;
 use WebPMigrator\Trash;
+use WebPMigrator\Usage_Cleanup;
 use WebPMigrator\Usage_Store;
 
 defined( 'ABSPATH' ) || exit;
@@ -223,8 +224,8 @@ final class Pages {
 			echo '</form></section>';
 		}
 
-		if ( $run && 'usage' === $run['type'] ) {
-			echo '<div class="notice notice-info inline"><p>' . esc_html__( 'This is a media usage scan.', 'webp-migrator' ) . ' <a href="' . esc_url( Admin::url( 'usage' ) ) . '">' . esc_html__( 'Open Media usage', 'webp-migrator' ) . '</a></p></div>';
+		if ( $run && in_array( $run['type'], Runner::USAGE_TYPES, true ) ) {
+			echo '<div class="notice notice-info inline"><p>' . esc_html__( 'This run belongs to Media usage.', 'webp-migrator' ) . ' <a href="' . esc_url( Admin::url( 'usage' ) ) . '">' . esc_html__( 'Open Media usage', 'webp-migrator' ) . '</a></p></div>';
 			$run = null;
 		}
 		if ( $run ) {
@@ -651,15 +652,26 @@ final class Pages {
 			self::usage_where();
 			return;
 		}
+		if ( 'remove' === $view ) {
+			self::usage_remove_confirm();
+			return;
+		}
 		self::open( __( 'Media usage', 'webp-migrator' ) );
 		echo '<p>' . esc_html__( 'Finds out which images are used on the site and where: by URL in every database table, by ID (featured images, blocks, galleries, logos, widgets, custom fields) and in theme, plugin and CSS files. The scan only reads; nothing is changed or deleted.', 'webp-migrator' ) . '</p>';
 
 		$active = Repository::get_active_run();
 		$latest = Usage_Store::latest();
-		if ( $active && 'usage' === $active['type'] ) {
+		if ( $active && in_array( $active['type'], Runner::USAGE_TYPES, true ) ) {
+			$titles = array(
+				/* translators: %d: run ID. */
+				'usage'           => __( 'Scan #%d', 'webp-migrator' ),
+				/* translators: %d: run ID. */
+				'cleanup'         => __( 'Moving unused images to the Trash (run #%d)', 'webp-migrator' ),
+				/* translators: %d: run ID. */
+				'cleanup_restore' => __( 'Restoring removed images (run #%d)', 'webp-migrator' ),
+			);
 			echo '<section class="wpmig-section" aria-labelledby="wpmig-usage-run-title">';
-			/* translators: %d: run ID. */
-			echo '<h2 id="wpmig-usage-run-title">' . esc_html( sprintf( __( 'Scan #%d', 'webp-migrator' ), (int) $active['id'] ) ) . '</h2>';
+			echo '<h2 id="wpmig-usage-run-title">' . esc_html( sprintf( $titles[ $active['type'] ], (int) $active['id'] ) ) . '</h2>';
 			self::run_progress( $active );
 			self::run_controls( $active, false );
 			echo '</section>';
@@ -719,6 +731,19 @@ final class Pages {
 		}
 
 		echo '<div class="wpmig-report-actions">';
+		if ( ! $active && Usage_Table::removable_view() && ( $totals[ $current ] ?? 0 ) > 0 ) {
+			printf(
+				'<a class="button button-link-delete" href="%1$s">%2$s</a>',
+				esc_url( Admin::url( 'usage', array( 'view' => 'remove', 'usage' => $current, 'all' => 1 ) ) ),
+				esc_html(
+					'stray' === $current
+						/* translators: %s: number of files. */
+						? sprintf( __( 'Move all %s unused files to Trash…', 'webp-migrator' ), number_format_i18n( $totals[ $current ] ) )
+						/* translators: %s: number of images. */
+						: sprintf( __( 'Move all %s unused images to Trash…', 'webp-migrator' ), number_format_i18n( $totals[ $current ] ) )
+				)
+			);
+		}
 		foreach ( array( 'images' => __( 'Export this list (CSV)', 'webp-migrator' ), 'places' => __( 'Export all places of use (CSV)', 'webp-migrator' ) ) as $what => $label ) {
 			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="wpmig-inline-form">';
 			self::post_fields( 'wpmig_usage_export', 'wpmig_usage_export' );
@@ -792,6 +817,99 @@ final class Pages {
 			echo '<li>' . esc_html( $note ) . '</li>';
 		}
 		echo '</ul>';
+	}
+
+	/**
+	 * Confirmation before moving unused images or files to the Trash.
+	 */
+	private static function usage_remove_confirm(): void {
+		$view = Usage_Table::current_view();
+		$all  = ! empty( $_GET['all'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view; the action has its own nonce.
+		$raw  = isset( $_GET['ids'] ) ? sanitize_text_field( wp_unslash( $_GET['ids'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view.
+		$ids  = $all ? array() : Usage_Cleanup::clean_ids( explode( ',', $raw ) );
+		$back = Admin::url( 'usage', array( 'usage' => $view ) );
+		self::open( __( 'Move unused images to the Trash', 'webp-migrator' ) );
+		echo '<p><a href="' . esc_url( $back ) . '">&larr; ' . esc_html__( 'Back to Media usage', 'webp-migrator' ) . '</a></p>';
+
+		$scan = Usage_Store::latest();
+		if ( ! $scan || ! in_array( $view, Usage_Cleanup::REMOVABLE_VIEWS, true ) || ( ! $all && ! $ids ) ) {
+			echo '<p>' . esc_html__( 'Nothing to move. Choose unused images or unused files on the Media usage page.', 'webp-migrator' ) . '</p>';
+			self::close();
+			return;
+		}
+		$preview = Usage_Cleanup::preview( $view, $ids, 50 );
+		if ( ! $preview['count'] ) {
+			echo '<p>' . esc_html__( 'None of the selected images can be moved to the Trash (they may be in use now or already removed).', 'webp-migrator' ) . '</p>';
+			self::close();
+			return;
+		}
+
+		$days = (int) Settings::get( 'trash_retention_days' );
+		echo '<p>' . esc_html(
+			'stray' === $view
+				/* translators: 1: number of files, 2: size. */
+				? sprintf( _n( '%1$d file that belongs to no Media Library image (%2$s) will be moved to the plugin Trash.', '%1$d files that belong to no Media Library image (%2$s) will be moved to the plugin Trash.', $preview['count'], 'webp-migrator' ), $preview['count'], size_format( $preview['bytes'], 1 ) ?: '0 B' )
+				/* translators: 1: number of images, 2: number of files, 3: size. */
+				: sprintf( _n( '%1$d Media Library image (%2$d files, %3$s) will be removed from the Media Library and its files moved to the plugin Trash.', '%1$d Media Library images (%2$d files, %3$s) will be removed from the Media Library and their files moved to the plugin Trash.', $preview['count'], 'webp-migrator' ), $preview['count'], $preview['files'], size_format( $preview['bytes'], 1 ) ?: '0 B' )
+		) . '</p>';
+		echo '<ul class="wpmig-list">';
+		echo '<li>' . esc_html(
+			$days > 0
+				/* translators: %d: days. */
+				? sprintf( _n( 'You can restore them from the Trash page for %d day; after that they are deleted permanently.', 'You can restore them from the Trash page for %d days; after that they are deleted permanently.', $days, 'webp-migrator' ), $days )
+				: __( 'You can restore them from the Trash page until you delete them there.', 'webp-migrator' )
+		) . '</li>';
+		if ( 'stray' !== $view ) {
+			echo '<li>' . esc_html__( 'Restoring brings each image back to the Media Library with the same ID, title, alt text and files.', 'webp-migrator' ) . '</li>';
+		}
+		echo '<li>' . esc_html__( 'Uses from outside the site (emails, other sites, shared links) and IDs used only in custom code were not detected. Check the list before you continue.', 'webp-migrator' ) . '</li>';
+		echo '<li>' . esc_html__( 'Images that became used since the scan (featured image, logo, site icon), files that were added to the Media Library since, and files shared by two images are skipped.', 'webp-migrator' ) . '</li>';
+		echo '</ul>';
+
+		$changed = Usage_Cleanup::changes_since_scan( $scan );
+		if ( $changed ) {
+			/* translators: %d: number of posts. */
+			echo '<div class="notice notice-warning inline"><p>' . esc_html( sprintf( _n( '%d post or page was edited after the last scan. Scan again first, so nothing that is used now is removed.', '%d posts or pages were edited after the last scan. Scan again first, so nothing that is used now is removed.', $changed, 'webp-migrator' ), $changed ) ) . '</p></div>';
+			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+			self::post_fields( 'wpmig_usage_start', 'wpmig_usage_start' );
+			submit_button( __( 'Scan again', 'webp-migrator' ), 'primary', 'submit', false );
+			echo '</form>';
+		} else {
+			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+			self::post_fields( 'wpmig_usage_remove', 'wpmig_usage_remove' );
+			echo '<input type="hidden" name="usage" value="' . esc_attr( $view ) . '" />';
+			if ( $all ) {
+				echo '<input type="hidden" name="all" value="1" />';
+			} else {
+				echo '<input type="hidden" name="ids" value="' . esc_attr( implode( ',', $ids ) ) . '" />';
+			}
+			printf(
+				'<p><button type="submit" class="button button-primary">%1$s</button> <a class="button" href="%2$s">%3$s</a></p>',
+				esc_html(
+					/* translators: %s: number of images or files. */
+					sprintf( __( 'Move %s to the Trash', 'webp-migrator' ), number_format_i18n( $preview['count'] ) )
+				),
+				esc_url( $back ),
+				esc_html__( 'Cancel', 'webp-migrator' )
+			);
+			echo '</form>';
+		}
+
+		/* translators: %d: number of rows shown. */
+		echo '<h2>' . esc_html( $preview['count'] > count( $preview['rows'] ) ? sprintf( __( 'The %d largest', 'webp-migrator' ), count( $preview['rows'] ) ) : __( 'Images', 'webp-migrator' ) ) . '</h2>';
+		echo '<table class="widefat striped"><thead><tr>';
+		foreach ( array( __( 'File', 'webp-migrator' ), __( 'Media Library', 'webp-migrator' ), __( 'Size on disk', 'webp-migrator' ) ) as $head ) {
+			echo '<th scope="col">' . esc_html( $head ) . '</th>';
+		}
+		echo '</tr></thead><tbody>';
+		foreach ( $preview['rows'] as $row ) {
+			$aid = (int) $row['attachment_id'];
+			echo '<tr><td><a href="' . esc_url( Usage_Table::where_url( $row ) ) . '">' . esc_html( (string) $row['rel'] ) . '</a></td>';
+			echo '<td>' . esc_html( $aid ? sprintf( '%1$s (#%2$d)', get_the_title( $aid ), $aid ) : __( 'Not in the Media Library', 'webp-migrator' ) ) . '</td>';
+			echo '<td>' . esc_html( size_format( (int) $row['group_bytes'], 1 ) ?: '—' ) . '</td></tr>';
+		}
+		echo '</tbody></table>';
+		self::close();
 	}
 
 	/**
@@ -922,7 +1040,7 @@ final class Pages {
 		echo '<p>' . esc_html(
 			$days > 0
 				/* translators: %d: days. */
-				? sprintf( _n( 'Originals are deleted permanently %d day after they were moved here.', 'Originals are deleted permanently %d days after they were moved here.', $days, 'webp-migrator' ), $days )
+				? sprintf( _n( 'Files are deleted permanently %d day after they were moved here.', 'Files are deleted permanently %d days after they were moved here.', $days, 'webp-migrator' ), $days )
 				: __( 'Automatic purging is off; originals stay here until you delete them.', 'webp-migrator' )
 		) . '</p>';
 		echo '<p class="description">' . esc_html__( 'The Trash folder is protected with index.php, .htaccess and web.config deny rules, and is excluded from all scans. On nginx, add the deny snippet from the Settings page.', 'webp-migrator' ) . '</p>';
@@ -938,11 +1056,23 @@ final class Pages {
 		}
 		echo '</tr></thead><tbody>';
 		foreach ( $groups as $group ) {
-			$run_id = (int) $group['run_id'];
+			$run_id  = (int) $group['run_id'];
+			$removed = 'removed' === ( $group['kind'] ?? '' );
 			echo '<tr>';
-			/* translators: %d: run ID. */
-			echo '<td>' . esc_html( $run_id ? sprintf( __( 'Run #%d', 'webp-migrator' ), $run_id ) : __( 'New uploads', 'webp-migrator' ) ) . '</td>';
-			echo '<td>' . esc_html( $run_id ? number_format_i18n( (int) $group['images'] ) : '—' ) . '</td>';
+			if ( $removed ) {
+				/* translators: %d: run ID. */
+				echo '<td>' . esc_html( sprintf( __( 'Unused images removed (run #%d)', 'webp-migrator' ), $run_id ) ) . '</td>';
+				$images = number_format_i18n( (int) $group['images'] );
+				if ( ! empty( $group['stray'] ) ) {
+					/* translators: %s: number of files. */
+					$images .= ' ' . sprintf( __( '+ %s files not in the Media Library', 'webp-migrator' ), number_format_i18n( (int) $group['stray'] ) );
+				}
+				echo '<td>' . esc_html( $images ) . '</td>';
+			} else {
+				/* translators: %d: run ID. */
+				echo '<td>' . esc_html( $run_id ? sprintf( __( 'Run #%d', 'webp-migrator' ), $run_id ) : __( 'New uploads', 'webp-migrator' ) ) . '</td>';
+				echo '<td>' . esc_html( $run_id ? number_format_i18n( (int) $group['images'] ) : '—' ) . '</td>';
+			}
 			echo '<td>' . esc_html( number_format_i18n( (int) $group['files'] ) ) . '</td>';
 			echo '<td>' . esc_html( size_format( (int) $group['bytes'], 1 ) ) . '</td>';
 			echo '<td>' . esc_html( get_date_from_gmt( (string) $group['trashed_at'], get_option( 'date_format' ) ) ) . '</td>';
@@ -952,7 +1082,11 @@ final class Pages {
 				echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="wpmig-inline-form">';
 				self::post_fields( 'wpmig_trash_restore', 'wpmig_trash' );
 				echo '<input type="hidden" name="run_id" value="' . (int) $run_id . '" />';
-				echo '<button type="submit" class="button" data-wpmig-confirm-message="' . esc_attr__( 'Restore this group? This is a full rollback: originals go back, references are reverted and the WebP files are deleted.', 'webp-migrator' ) . '">' . esc_html__( 'Restore (full rollback)', 'webp-migrator' ) . '</button>';
+				if ( $removed ) {
+					echo '<button type="submit" class="button" data-wpmig-confirm-message="' . esc_attr__( 'Restore this group? The images go back to the Media Library with their old IDs, and the files go back to their folders.', 'webp-migrator' ) . '">' . esc_html__( 'Restore', 'webp-migrator' ) . '</button>';
+				} else {
+					echo '<button type="submit" class="button" data-wpmig-confirm-message="' . esc_attr__( 'Restore this group? This is a full rollback: originals go back, references are reverted and the WebP files are deleted.', 'webp-migrator' ) . '">' . esc_html__( 'Restore (full rollback)', 'webp-migrator' ) . '</button>';
+				}
 				echo '</form>';
 			}
 			self::delete_form( 'wpmig_trash_delete', $run_id, __( 'Delete permanently', 'webp-migrator' ) );
@@ -961,7 +1095,7 @@ final class Pages {
 		echo '</tbody></table>';
 
 		echo '<h2>' . esc_html__( 'Empty Trash', 'webp-migrator' ) . '</h2>';
-		echo '<p>' . esc_html__( 'Permanently deletes every original in the Trash. Those images can no longer be rolled back.', 'webp-migrator' ) . '</p>';
+		echo '<p>' . esc_html__( 'Permanently deletes every file in the Trash. Those images can no longer be rolled back or restored.', 'webp-migrator' ) . '</p>';
 		self::delete_form( 'wpmig_trash_empty', 0, __( 'Empty Trash', 'webp-migrator' ) );
 		self::close();
 	}

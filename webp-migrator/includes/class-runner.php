@@ -25,6 +25,9 @@ final class Runner {
 	const ROLLBACK_STEPS = array( 'restore_files', 'reverse_replace', 'caches', 'cleanup' );
 	const USAGE_STEPS    = array( 'inventory', 'db_urls', 'db_ids', 'code', 'summarize' );
 
+	/** Run types of the media usage feature (scan, removal, restore of removed images). */
+	const USAGE_TYPES = array( 'usage', 'cleanup', 'cleanup_restore' );
+
 	/**
 	 * Lock token held by this request.
 	 *
@@ -157,6 +160,10 @@ final class Runner {
 				return self::ROLLBACK_STEPS;
 			case 'usage':
 				return self::USAGE_STEPS;
+			case 'cleanup':
+				return array( 'remove' );
+			case 'cleanup_restore':
+				return array( 'restore_removed' );
 		}
 		return self::MIGRATE_STEPS;
 	}
@@ -199,6 +206,8 @@ final class Runner {
 		if ( $ok ) {
 			if ( $run && 'usage' === $run['type'] ) {
 				Logger::warning( 'run_cancelled', __( 'Media usage scan cancelled. The results of the previous scan are kept.', 'webp-migrator' ), array(), $run_id );
+			} elseif ( $run && in_array( $run['type'], array( 'cleanup', 'cleanup_restore' ), true ) ) {
+				Logger::warning( 'run_cancelled', __( 'Run cancelled. Images handled so far stay where they are now (in the Trash or restored).', 'webp-migrator' ), array(), $run_id );
 			} else {
 				Logger::warning( 'run_cancelled', __( 'Run cancelled. Converted images keep working; their originals are still in place.', 'webp-migrator' ), array(), $run_id );
 			}
@@ -427,6 +436,10 @@ final class Runner {
 				return Usage_Scanner::code( $id, $state, $deadline, (array) ( $run['state']['inventory']['css'] ?? array() ) );
 			case 'summarize':
 				return Usage_Scanner::summarize( $id, $state, $run['state'] );
+			case 'remove':
+				return Usage_Cleanup::remove_step( $id, $state, $deadline, $run['state'] );
+			case 'restore_removed':
+				return Usage_Cleanup::restore_step( $id, $state, $deadline, $run['state'] );
 		}
 		return true;
 	}
@@ -1012,6 +1025,9 @@ final class Runner {
 			case 'code':
 			case 'summarize':
 				return Usage_Scanner::progress( $step, $state );
+			case 'remove':
+			case 'restore_removed':
+				return Usage_Cleanup::progress( $state );
 			case 'restore_files':
 			case 'cleanup':
 				return array(

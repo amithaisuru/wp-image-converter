@@ -15,6 +15,7 @@ use WebPMigrator\Repository;
 use WebPMigrator\Rollback;
 use WebPMigrator\Runner;
 use WebPMigrator\Trash;
+use WebPMigrator\Usage_Cleanup;
 use WebPMigrator\Usage_Store;
 
 defined( 'ABSPATH' ) || exit;
@@ -42,6 +43,7 @@ final class Actions {
 			'wpmig_exclude'        => 'exclude_attachment',
 			'wpmig_usage_start'    => 'usage_start',
 			'wpmig_usage_export'   => 'usage_export',
+			'wpmig_usage_remove'   => 'usage_remove',
 		);
 		foreach ( $handlers as $action => $method ) {
 			add_action( 'admin_post_' . $action, array( __CLASS__, $method ) );
@@ -170,7 +172,7 @@ final class Actions {
 		} else {
 			Admin::flash( 'error', __( 'That action is not possible in the run’s current state.', 'webp-migrator' ) );
 		}
-		if ( 'usage' === $run['type'] ) {
+		if ( in_array( $run['type'], Runner::USAGE_TYPES, true ) ) {
 			self::back( 'usage' );
 		}
 		self::back( 'migration', array( 'run' => $run_id ) );
@@ -254,6 +256,15 @@ final class Actions {
 	public static function trash_restore(): void {
 		self::guard( 'wpmig_trash' );
 		$run_id = self::post_int( 'run_id' );
+		if ( Usage_Cleanup::is_group( $run_id ) ) {
+			$result = Usage_Cleanup::start_restore( $run_id );
+			if ( is_wp_error( $result ) ) {
+				Admin::flash( 'error', $result->get_error_message() );
+				self::back( 'trash' );
+			}
+			Admin::flash( 'success', __( 'Restore started. The images go back to the Media Library with their old IDs, and the files go back to their folders.', 'webp-migrator' ) );
+			self::back( 'usage' );
+		}
 		$items  = Trash::restorable_items( $run_id );
 		$result = $items ? Runner::start_rollback( $items ) : new \WP_Error( 'wpmig_none', __( 'Nothing in this group can be restored.', 'webp-migrator' ) );
 		if ( is_wp_error( $result ) ) {
@@ -543,6 +554,56 @@ final class Actions {
 			Admin::flash( 'success', __( 'Media usage scan started. You can leave this page; it continues in the background.', 'webp-migrator' ) );
 		}
 		self::back( 'usage' );
+	}
+
+	/**
+	 * Media usage page: the "Move to Trash" bulk action leads to the confirmation screen.
+	 */
+	public static function load_usage(): void {
+		if ( ! current_user_can( Installer::CAPABILITY ) ) {
+			return;
+		}
+		$table = new Usage_Table( 0 );
+		if ( 'wpmig_remove' !== $table->current_action() ) {
+			return;
+		}
+		check_admin_referer( 'bulk-media-files' );
+		$view = Usage_Table::current_view();
+		$ids  = Usage_Cleanup::clean_ids( self::request_ids( 'file' ) );
+		if ( ! $ids ) {
+			Admin::flash( 'error', __( 'Select the images to move to the Trash first.', 'webp-migrator' ) );
+			self::back( 'usage', array( 'usage' => $view ) );
+		}
+		self::back(
+			'usage',
+			array(
+				'view'  => 'remove',
+				'usage' => $view,
+				'ids'   => implode( ',', $ids ),
+			)
+		);
+	}
+
+	/**
+	 * Starts moving the confirmed images to the Trash.
+	 */
+	public static function usage_remove(): void {
+		self::guard( 'wpmig_usage_remove' );
+		$view = self::post_choice( 'usage', Usage_Cleanup::REMOVABLE_VIEWS );
+		$all  = ! empty( $_POST['all'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in guard().
+		$raw  = isset( $_POST['ids'] ) ? sanitize_text_field( wp_unslash( $_POST['ids'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in guard().
+		$ids  = $all ? array() : Usage_Cleanup::clean_ids( explode( ',', $raw ) );
+		if ( '' === $view || ( ! $all && ! $ids ) ) {
+			Admin::flash( 'error', __( 'Nothing was selected.', 'webp-migrator' ) );
+			self::back( 'usage' );
+		}
+		$run_id = Usage_Cleanup::start( $view, $ids );
+		if ( is_wp_error( $run_id ) ) {
+			Admin::flash( 'error', $run_id->get_error_message() );
+			self::back( 'usage', array( 'usage' => $view ) );
+		}
+		Admin::flash( 'success', __( 'Moving the images to the Trash. You can restore them from the Trash page.', 'webp-migrator' ) );
+		self::back( 'usage', array( 'usage' => $view ) );
 	}
 
 	/**

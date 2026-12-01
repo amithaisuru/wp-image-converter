@@ -88,7 +88,7 @@ final class Installer {
 	 * Plugin table names (without prefix).
 	 */
 	public static function table_keys(): array {
-		return array( 'runs', 'items', 'files', 'changes', 'findings', 'log', 'media_files', 'usage' );
+		return array( 'runs', 'items', 'files', 'changes', 'findings', 'log', 'media_files', 'usage', 'removed' );
 	}
 
 	/**
@@ -106,6 +106,7 @@ final class Installer {
 		$log     = Repository::table( 'log' );
 		$media   = Repository::table( 'media_files' );
 		$usage   = Repository::table( 'usage' );
+		$removed = Repository::table( 'removed' );
 
 		$sql = array();
 
@@ -273,6 +274,25 @@ final class Installer {
   PRIMARY KEY  (id),
   KEY scan_attachment (scan_id,attachment_id),
   KEY scan_file (scan_id,file_id)
+) {$charset};";
+
+		// Unused images and files moved to the Trash by a removal run (snapshots of attachments on "record" rows).
+		$sql[] = "CREATE TABLE {$removed} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  run_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  attachment_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  role varchar(20) NOT NULL DEFAULT '',
+  rel varchar(1024) NOT NULL DEFAULT '',
+  trash_rel varchar(1100) NOT NULL DEFAULT '',
+  bytes bigint(20) unsigned NOT NULL DEFAULT 0,
+  snapshot longtext NULL,
+  status varchar(20) NOT NULL DEFAULT '',
+  trashed_at datetime NULL,
+  updated_at datetime NULL,
+  PRIMARY KEY  (id),
+  KEY run_status (run_id,status),
+  KEY attachment_id (attachment_id),
+  KEY status (status)
 ) {$charset};";
 
 		foreach ( $sql as $statement ) {

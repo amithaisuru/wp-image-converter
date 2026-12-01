@@ -312,16 +312,24 @@ final class CLI {
 	 *   - scan
 	 *   - list
 	 *   - where
+	 *   - remove
+	 *   - restore
 	 * ---
 	 *
-	 * [<attachment-id>]
-	 * : Attachment ID (for "where").
+	 * [<id>]
+	 * : Attachment ID (for "where"), or the run ID of a removal (for "restore").
 	 *
 	 * [--file=<file-id>]
 	 * : For "where": a file ID from "list", for files that are not in the Media Library.
 	 *
+	 * [--ids=<file-ids>]
+	 * : For "remove": comma-separated file IDs from "list". Without it, everything in --status is removed.
+	 *
+	 * [--yes]
+	 * : For "remove": do not ask for confirmation.
+	 *
 	 * [--status=<status>]
-	 * : For "list": which images to list.
+	 * : For "list": which images to list. For "remove": unused (Media Library images) or stray (files not in the Media Library).
 	 * ---
 	 * default: unused
 	 * options:
@@ -350,6 +358,9 @@ final class CLI {
 	 *     wp webp-migrator usage list --status=unused --format=csv
 	 *     wp webp-migrator usage list --status=stray
 	 *     wp webp-migrator usage where 123
+	 *     wp webp-migrator usage remove --status=stray
+	 *     wp webp-migrator usage remove --status=unused --ids=12,15
+	 *     wp webp-migrator usage restore 42
 	 *
 	 * @param array $args       Args.
 	 * @param array $assoc_args Assoc args.
@@ -363,6 +374,33 @@ final class CLI {
 				WP_CLI::error( $run_id->get_error_message() );
 			}
 			WP_CLI::line( sprintf( 'Media usage scan #%d started.', $run_id ) );
+			$this->run( array(), array() );
+			return;
+		}
+		if ( 'restore' === $action ) {
+			$run_id = Usage_Cleanup::start_restore( absint( $args[1] ?? 0 ) );
+			if ( is_wp_error( $run_id ) ) {
+				WP_CLI::error( $run_id->get_error_message() );
+			}
+			WP_CLI::line( sprintf( 'Restore run #%d started.', $run_id ) );
+			$this->run( array(), array() );
+			return;
+		}
+		if ( 'remove' === $action ) {
+			$status = (string) ( $assoc_args['status'] ?? 'unused' );
+			$ids    = isset( $assoc_args['ids'] ) ? Usage_Cleanup::clean_ids( explode( ',', (string) $assoc_args['ids'] ) ) : array();
+			if ( isset( $assoc_args['ids'] ) && ! $ids ) {
+				WP_CLI::error( 'No valid IDs in --ids.' );
+			}
+			$preview = Usage_Cleanup::preview( $status, $ids, 0 );
+			if ( ! $preview['count'] ) {
+				WP_CLI::error( 'Nothing to remove. Use --status=unused or --status=stray after a scan.' );
+			}
+			WP_CLI::confirm( sprintf( 'Move %d unused images or files (%s) to the plugin Trash?', $preview['count'], size_format( $preview['bytes'], 1 ) ), $assoc_args );
+			$run_id = Usage_Cleanup::start( $status, $ids );
+			if ( is_wp_error( $run_id ) ) {
+				WP_CLI::error( $run_id->get_error_message() );
+			}
 			$this->run( array(), array() );
 			return;
 		}
@@ -437,7 +475,7 @@ final class CLI {
 			WP_CLI\Utils\format_items( $format, $items, array( 'location', 'field', 'how', 'context', 'count', 'detail' ) );
 			return;
 		}
-		WP_CLI::error( 'Unknown action. Use scan, list or where.' );
+		WP_CLI::error( 'Unknown action. Use scan, list, where, remove or restore.' );
 	}
 
 	/**

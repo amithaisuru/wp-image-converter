@@ -306,6 +306,77 @@ final class Usage_Store {
 	}
 
 	/**
+	 * Sets the status of an attachment's rows, or of one file row.
+	 *
+	 * @param int    $scan_id       Scan.
+	 * @param int    $attachment_id Attachment (0 to use the file).
+	 * @param int    $file_id       File row.
+	 * @param string $status        New status.
+	 * @param string $from          Only rows with this status ('' = any).
+	 */
+	public static function set_status( int $scan_id, int $attachment_id, int $file_id, string $status, string $from = '' ): void {
+		global $wpdb;
+		$sql  = 'UPDATE %i SET status = %s WHERE scan_id = %d AND ' . ( $attachment_id ? 'attachment_id = %d' : 'id = %d' );
+		$args = array( self::files_table(), $status, $scan_id, $attachment_id ? $attachment_id : $file_id );
+		if ( '' !== $from ) {
+			$sql   .= ' AND status = %s';
+			$args[] = $from;
+		}
+		$wpdb->query( $wpdb->prepare( $sql, $args ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- built from constants and placeholders.
+	}
+
+	/**
+	 * Sets the status of a file that belongs to no attachment, by path.
+	 *
+	 * @param int    $scan_id Scan.
+	 * @param string $rel     Relative path.
+	 * @param string $status  New status.
+	 * @param string $from    Only rows with this status.
+	 */
+	public static function set_status_by_rel( int $scan_id, string $rel, string $status, string $from ): void {
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET status = %s WHERE scan_id = %d AND attachment_id = 0 AND rel_hash = %s AND status = %s', self::files_table(), $status, $scan_id, Repository::path_hash( $rel ), $from ) );
+	}
+
+	/**
+	 * Whether any of the paths also belongs to another attachment.
+	 *
+	 * @param int      $scan_id       Scan.
+	 * @param int      $attachment_id Attachment.
+	 * @param string[] $rels          Relative paths.
+	 */
+	public static function shared_with_other( int $scan_id, int $attachment_id, array $rels ): bool {
+		global $wpdb;
+		$hashes = array();
+		foreach ( $rels as $rel ) {
+			$hashes[] = Repository::path_hash_ci( (string) $rel );
+		}
+		if ( ! $hashes ) {
+			return false;
+		}
+		return (bool) $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT id FROM %i WHERE scan_id = %d AND attachment_id > 0 AND attachment_id <> %d AND rel_hash_ci IN (' . Repository::placeholders( $hashes ) . ') LIMIT 1',
+				array_merge( array( self::files_table(), $scan_id, $attachment_id ), $hashes )
+			)
+		);
+	}
+
+	/**
+	 * Recomputes the counts stored with the latest scan (after removals or restores).
+	 *
+	 * @param int $scan_id Scan.
+	 */
+	public static function refresh_counts( int $scan_id ): void {
+		$scan = self::latest();
+		if ( ! $scan || (int) $scan['id'] !== $scan_id ) {
+			return;
+		}
+		$scan['counts'] = self::counts( $scan_id );
+		update_option( self::SCAN_OPTION, $scan, false );
+	}
+
+	/**
 	 * Primary row of an attachment.
 	 *
 	 * @param int $scan_id       Scan.

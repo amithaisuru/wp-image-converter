@@ -8,6 +8,7 @@
 namespace WebPMigrator\Admin;
 
 use WebPMigrator\Labels;
+use WebPMigrator\Usage_Cleanup;
 use WebPMigrator\Usage_Store;
 
 defined( 'ABSPATH' ) || exit;
@@ -40,8 +41,8 @@ final class Usage_Table extends \WP_List_Table {
 		$this->scan_id = $scan_id;
 		parent::__construct(
 			array(
-				'singular' => 'image',
-				'plural'   => 'images',
+				'singular' => 'media-file',
+				'plural'   => 'media-files',
 				'ajax'     => false,
 			)
 		);
@@ -91,12 +92,44 @@ final class Usage_Table extends \WP_List_Table {
 	 * Columns.
 	 */
 	public function get_columns() {
-		return array(
+		$columns = array(
+			'cb'      => '<input type="checkbox" />',
 			'thumb'   => '<span class="screen-reader-text">' . esc_html__( 'Preview', 'webp-migrator' ) . '</span>',
 			'file'    => __( 'File', 'webp-migrator' ),
 			'size'    => __( 'Size on disk', 'webp-migrator' ),
 			'used_in' => __( 'Used in', 'webp-migrator' ),
 			'status'  => __( 'Status', 'webp-migrator' ),
+		);
+		if ( ! self::removable_view() ) {
+			unset( $columns['cb'] );
+		}
+		return $columns;
+	}
+
+	/**
+	 * Whether rows of the current view can be moved to the Trash.
+	 */
+	public static function removable_view(): bool {
+		return in_array( self::current_view(), Usage_Cleanup::REMOVABLE_VIEWS, true );
+	}
+
+	/**
+	 * Bulk actions.
+	 */
+	protected function get_bulk_actions() {
+		return self::removable_view() ? array( 'wpmig_remove' => __( 'Move to Trash', 'webp-migrator' ) ) : array();
+	}
+
+	/**
+	 * Checkbox.
+	 *
+	 * @param array $item Row.
+	 */
+	protected function column_cb( $item ) {
+		return sprintf(
+			'<label class="screen-reader-text" for="wpmig-usage-%1$d">%2$s</label><input type="checkbox" id="wpmig-usage-%1$d" name="file[]" value="%1$d" />',
+			(int) $item['id'],
+			esc_html__( 'Select image', 'webp-migrator' )
 		);
 	}
 

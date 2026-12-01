@@ -27,6 +27,7 @@ if ( 'setup' === $phase ) {
 	$unused   = $import( 'never-used.jpg' );
 	$featured = $import( 'featured-only.jpg' );
 	$draft    = $import( 'draft-only.jpg' );
+	$later    = $import( 'featured-after-scan.jpg' );
 
 	$post = wp_insert_post( array( 'post_title' => 'Featured', 'post_content' => 'text', 'post_status' => 'publish' ) );
 	set_post_thumbnail( $post, $featured );
@@ -40,8 +41,34 @@ if ( 'setup' === $phase ) {
 	$old_size = preg_replace( '/(\.[A-Za-z0-9]+)$/', '-77x77$1', get_attached_file( $jpg ) );
 	copy( get_attached_file( $jpg ), $old_size );
 
-	update_option( 'test_usage_ids', compact( 'unused', 'featured', 'draft' ) );
-	echo "usage fixtures: unused=$unused featured=$featured draft=$draft\n";
+	update_option( 'test_usage_ids', compact( 'unused', 'featured', 'draft', 'later', 'post' ) );
+	echo "usage fixtures: unused=$unused featured=$featured draft=$draft later=$later\n";
+	return;
+}
+
+if ( 'prepare-remove' === $phase ) {
+	// Becomes used after the scan without editing any post: the removal must skip it.
+	$ids = (array) get_option( 'test_usage_ids' );
+	set_post_thumbnail( (int) $ids['post'], (int) $ids['later'] );
+	$aid = (int) $ids['unused'];
+	update_option(
+		'test_usage_before',
+		array(
+			'file'  => get_post_meta( $aid, '_wp_attached_file', true ),
+			'meta'  => md5( serialize( wp_get_attachment_metadata( $aid ) ) ),
+			'title' => get_the_title( $aid ),
+			'alt'   => 'alt text ' . $aid,
+		)
+	);
+	update_post_meta( $aid, '_wp_attachment_image_alt', 'alt text ' . $aid );
+	echo "prepared\n";
+	return;
+}
+
+if ( 'edit-post' === $phase ) {
+	$ids = (array) get_option( 'test_usage_ids' );
+	wp_update_post( array( 'ID' => (int) $ids['post'], 'post_content' => 'edited after the scan' ) );
+	echo "edited\n";
 	return;
 }
 
@@ -56,6 +83,51 @@ $check  = static function ( $name, $ok, $info = '' ) use ( &$fails, &$checks ) {
 		echo "ok:   $name\n";
 	}
 };
+
+if ( 'removed' === $phase || 'restored' === $phase ) {
+	global $wpdb;
+	$ids    = (array) get_option( 'test_usage_ids' );
+	$before = (array) get_option( 'test_usage_before' );
+	$aid    = (int) $ids['unused'];
+	$trash  = $up['basedir'] . '/' . get_option( 'wpmig_trash_dir' );
+	$groups = array_filter(
+		\WebPMigrator\Trash::groups(),
+		static function ( $g ) {
+			return 'removed' === $g['kind'];
+		}
+	);
+	wp_cache_flush();
+	if ( 'removed' === $phase ) {
+		$check( 'unused image deleted from the Media Library', null === get_post( $aid ) );
+		$check( 'its main file left uploads', ! file_exists( $up['basedir'] . '/' . $before['file'] ) );
+		$in_trash = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE attachment_id = %d AND role = 'file' AND status = 'trashed'", \WebPMigrator\Usage_Cleanup::table(), $aid ) );
+		$check( 'its files are in the Trash', $in_trash > 1, (string) $in_trash );
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT trash_rel FROM %i WHERE attachment_id = %d AND rel = %s", \WebPMigrator\Usage_Cleanup::table(), $aid, $before['file'] ), ARRAY_A );
+		$check( 'main file stored in the trash folder', $row && file_exists( $trash . '/' . $row['trash_rel'] ) );
+		$check( 'image used after the scan was skipped', null !== get_post( (int) $ids['later'] ) );
+		$check( 'used image kept', null !== get_post( (int) $ids['featured'] ) && null !== get_post( (int) $ids['draft'] ) );
+		$check( 'stray file moved', ! file_exists( $up['basedir'] . '/2020/01/stray.jpg' ) );
+		$check( 'used stray file kept', file_exists( $up['basedir'] . '/2020/01/hardcoded.jpg' ) );
+		$check( 'removal groups in the Trash', count( $groups ) >= 2, (string) count( $groups ) );
+		$check( 'scan rows marked removed', 'removed' === ( \WebPMigrator\Usage_Store::primary_for_attachment( \WebPMigrator\Usage_Store::latest_id(), $aid )['status'] ?? '' ) );
+		$check( 'trash size includes removed files', \WebPMigrator\Trash::size() > 0 );
+		echo implode( ' ', wp_list_pluck( $groups, 'run_id' ) ) . "\n";
+		file_put_contents( '/tmp/wpmig-removal-runs', implode( ' ', wp_list_pluck( $groups, 'run_id' ) ) );
+	} else {
+		$check( 'image restored with the same ID', null !== get_post( $aid ) && 'attachment' === get_post_type( $aid ) );
+		$check( 'attached file restored', get_post_meta( $aid, '_wp_attached_file', true ) === $before['file'] );
+		$check( 'metadata restored', md5( serialize( wp_get_attachment_metadata( $aid ) ) ) === $before['meta'] );
+		$check( 'title restored', get_the_title( $aid ) === $before['title'] );
+		$check( 'alt text restored', get_post_meta( $aid, '_wp_attachment_image_alt', true ) === $before['alt'] );
+		$check( 'main file back in uploads', file_exists( $up['basedir'] . '/' . $before['file'] ) );
+		$check( 'stray file back', file_exists( $up['basedir'] . '/2020/01/stray.jpg' ) );
+		$check( 'removal groups emptied', ! $groups, (string) count( $groups ) );
+		$check( 'scan rows unused again', 'unused' === ( \WebPMigrator\Usage_Store::primary_for_attachment( \WebPMigrator\Usage_Store::latest_id(), $aid )['status'] ?? '' ) );
+	}
+	echo "\n$phase: $checks checks, $fails failed\n";
+	return;
+}
+
 $ids     = (array) get_option( 'test_usage_ids' );
 $scan_id = \WebPMigrator\Usage_Store::latest_id();
 $check( 'scan completed', $scan_id > 0 );

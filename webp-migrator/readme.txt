@@ -4,7 +4,7 @@ Tags: webp, images, media library, convert, optimization
 Requires at least: 6.4
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -56,9 +56,15 @@ A Media Library image is *used* when any of its files or its ID is used; then al
 
 Uses from outside the site (emails, other sites, shared links) and IDs built in custom code cannot be detected, so check unused images before deleting them.
 
+**Removing unused images.** On the *Unused images* and *Unused files not in the Media Library* tabs, select images and choose *Move to Trash*, or move the whole list. A confirmation screen shows what will go. Media Library images are removed from the Media Library and all their files are moved to the plugin Trash; a snapshot of the database record is kept. Files outside the Media Library are moved to the Trash. Restore a group from the Trash page: images come back with the same ID, title, alt text and files. Removed files are deleted permanently after the Trash retention period, like converted originals.
+
+Safety checks: the removal is refused when posts were edited after the scan (scan again first); images that became a featured image, logo or site icon since the scan, files added to the Media Library since, and files shared by two attachments are skipped.
+
     wp webp-migrator usage scan
     wp webp-migrator usage list [--status=unused|stray|weak|used|all] [--format=table|csv|json]
     wp webp-migrator usage where <attachment-id>
+    wp webp-migrator usage remove [--status=unused|stray] [--ids=<file-ids>] [--yes]
+    wp webp-migrator usage restore <removal-run-id>
 
 = Encoding on your own computer =
 
@@ -104,6 +110,9 @@ Only URLs on this site's host (with and without `www`) or on hosts you add to th
 Tables and settings are removed only if "Delete data on uninstall" is enabled; the trash folder only if "Delete Trash on uninstall" is enabled. Converted images and updated references are never reverted.
 
 == Changelog ==
+
+= 1.2.0 =
+* New: move unused images and unused files outside the Media Library to the plugin Trash from the Media usage page (selected or all), with a confirmation screen, safety re-checks and full restore (same attachment ID) from the Trash page. WP-CLI: `wp webp-migrator usage remove` and `usage restore`.
 
 = 1.1.0 =
 * New: Media usage. Finds which images and image files are used on the site and where (by URL in every table, by ID in featured images, blocks, shortcodes, widgets, theme settings, ACF, SEO plugins and WooCommerce, and in theme, plugin and CSS files), and lists unused images and stray files. Read-only; with CSV export, a Media Library column and WP-CLI commands (`wp webp-migrator usage scan|list|where`).
