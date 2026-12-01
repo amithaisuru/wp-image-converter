@@ -124,7 +124,7 @@ final class Pages {
 			array( __( 'Failed', 'webp-migrator' ), number_format_i18n( $counts['failed'] ?? 0 ) ),
 			array( __( 'Needs review', 'webp-migrator' ), number_format_i18n( $counts['needs_review'] ?? 0 ) ),
 			array( __( 'Space saved', 'webp-migrator' ), $saved ? size_format( $saved, 1 ) : '—' ),
-			array( __( 'Trash size', 'webp-migrator' ), Trash::size() ? size_format( Trash::size(), 1 ) : '—' ),
+			array( __( 'Plugin Trash size', 'webp-migrator' ), Trash::size() ? size_format( Trash::size(), 1 ) : '—' ),
 			array( __( 'Next purge', 'webp-migrator' ), $next_purge ? wp_date( get_option( 'date_format' ), $next_purge ) : '—' ),
 		);
 		echo '<h2 class="screen-reader-text">' . esc_html__( 'Totals', 'webp-migrator' ) . '</h2>';
@@ -666,7 +666,7 @@ final class Pages {
 				/* translators: %d: run ID. */
 				'usage'           => __( 'Scan #%d', 'webp-migrator' ),
 				/* translators: %d: run ID. */
-				'cleanup'         => __( 'Moving unused images to the Trash (run #%d)', 'webp-migrator' ),
+				'cleanup'         => __( 'Moving unused images to the plugin Trash (run #%d)', 'webp-migrator' ),
 				/* translators: %d: run ID. */
 				'cleanup_restore' => __( 'Restoring removed images (run #%d)', 'webp-migrator' ),
 			);
@@ -691,59 +691,30 @@ final class Pages {
 			self::close();
 			return;
 		}
-		self::usage_summary( $latest );
-
-		$counts = (array) ( $latest['counts'] ?? array() );
-		$n      = static function ( string $group, string $status ) use ( $counts ): int {
-			return (int) ( $counts[ $group ][ $status ]['n'] ?? 0 );
-		};
-		$totals = array(
-			'unused' => $n( 'library', 'unused' ),
-			'stray'  => $n( 'stray', 'unused' ),
-			'weak'   => $n( 'library', 'weak' ) + $n( 'stray', 'weak' ),
-			'used'   => $n( 'library', 'used' ) + $n( 'stray', 'used' ),
-		);
-		$totals['all'] = $totals['unused'] + $totals['stray'] + $totals['weak'] + $totals['used'];
-		$current       = Usage_Table::current_view();
-
-		echo '<nav class="nav-tab-wrapper" aria-label="' . esc_attr__( 'Usage views', 'webp-migrator' ) . '">';
-		foreach ( Usage_Table::views_def() as $key => $def ) {
-			printf(
-				'<a href="%1$s" class="nav-tab%2$s"%3$s>%4$s <span class="count">(%5$s)</span></a>',
-				esc_url( Admin::url( 'usage', array( 'usage' => $key ) ) ),
-				$current === $key ? ' nav-tab-active' : '',
-				$current === $key ? ' aria-current="page"' : '',
-				esc_html( $def[0] ),
-				esc_html( number_format_i18n( $totals[ $key ] ?? 0 ) )
-			);
+		$current = Usage_Table::current_view();
+		self::usage_summary( $latest, $current );
+		if ( ! $active ) {
+			self::usage_remove_panel( $latest );
 		}
-		echo '</nav>';
 
+		$views        = Usage_Table::views_def();
 		$descriptions = array(
-			'unused' => __( 'Media Library images that nothing on the site refers to, by URL or by ID. Check before deleting: uses from outside the site (emails, other sites) and IDs built in custom code cannot be detected.', 'webp-migrator' ),
-			'stray'  => __( 'Image files in uploads that belong to no Media Library image and that nothing refers to. These are the most likely to be left-overs.', 'webp-migrator' ),
-			'weak'   => __( 'Used only in drafts, trash, revisions, inactive themes or plugins, or caches and indexes. They are not visible on the site now.', 'webp-migrator' ),
-			'used'   => __( 'Used on the site. Open an image to see every place it is used.', 'webp-migrator' ),
-			'all'    => '',
+			'unused'     => __( 'Media Library images that nothing on the site refers to, by URL or by ID. Check before removing: uses from outside the site (emails, other sites) and IDs written only in custom code cannot be detected.', 'webp-migrator' ),
+			'weak'       => __( 'Media Library images used only in drafts, trashed posts, revisions, inactive themes or plugins, or caches and indexes. They are not visible on the site now.', 'webp-migrator' ),
+			'used'       => __( 'Media Library images used on the site. Open an image to see every place it is used.', 'webp-migrator' ),
+			'all'        => '',
+			'stray'      => __( 'Image files in the uploads folder that belong to no Media Library image and that nothing refers to. They are not part of the Media Library numbers. These are the most likely to be left-overs.', 'webp-migrator' ),
+			'stray_weak' => __( 'Files that belong to no Media Library image and are used only in drafts, trashed posts or caches.', 'webp-migrator' ),
+			'stray_used' => __( 'Files that belong to no Media Library image but are used on the site, for example an image URL typed into a post. Keep them.', 'webp-migrator' ),
+			'stray_all'  => '',
+			'removed'    => __( 'Moved to the plugin Trash from this scan. Restore them from the Trash page.', 'webp-migrator' ),
 		);
+		echo '<h2 class="wpmig-usage-list-title">' . esc_html( $views[ $current ][0] ) . '</h2>';
 		if ( '' !== $descriptions[ $current ] ) {
 			echo '<p class="description">' . esc_html( $descriptions[ $current ] ) . '</p>';
 		}
 
 		echo '<div class="wpmig-report-actions">';
-		if ( ! $active && Usage_Table::removable_view() && ( $totals[ $current ] ?? 0 ) > 0 ) {
-			printf(
-				'<a class="button button-link-delete" href="%1$s">%2$s</a>',
-				esc_url( Admin::url( 'usage', array( 'view' => 'remove', 'usage' => $current, 'all' => 1 ) ) ),
-				esc_html(
-					'stray' === $current
-						/* translators: %s: number of files. */
-						? sprintf( __( 'Move all %s unused files to Trash…', 'webp-migrator' ), number_format_i18n( $totals[ $current ] ) )
-						/* translators: %s: number of images. */
-						: sprintf( __( 'Move all %s unused images to Trash…', 'webp-migrator' ), number_format_i18n( $totals[ $current ] ) )
-				)
-			);
-		}
 		foreach ( array( 'images' => __( 'Export this list (CSV)', 'webp-migrator' ), 'places' => __( 'Export all places of use (CSV)', 'webp-migrator' ) ) as $what => $label ) {
 			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="wpmig-inline-form">';
 			self::post_fields( 'wpmig_usage_export', 'wpmig_usage_export' );
@@ -759,37 +730,126 @@ final class Pages {
 		echo '<form method="get" action="' . esc_url( admin_url( 'admin.php' ) ) . '">';
 		echo '<input type="hidden" name="page" value="wpmig-usage" />';
 		echo '<input type="hidden" name="usage" value="' . esc_attr( $current ) . '" />';
-		$table->search_box( __( 'Search file name or ID', 'webp-migrator' ), 'wpmig-usage' );
+		$table->search_box( __( 'Search file name or image ID', 'webp-migrator' ), 'wpmig-usage' );
 		$table->display();
 		echo '</form>';
 		self::close();
 	}
 
 	/**
-	 * Cards and notes of the latest scan.
+	 * Count or size of one group and status in the latest scan.
 	 *
-	 * @param array $latest Scan summary.
+	 * @param array  $latest Scan summary.
+	 * @param string $group  library|stray.
+	 * @param string $status used|weak|unused|removed.
+	 * @param string $field  n|bytes.
 	 */
-	private static function usage_summary( array $latest ): void {
-		$counts  = (array) ( $latest['counts'] ?? array() );
-		$n       = static function ( string $group, string $status, string $field = 'n' ) use ( $counts ): int {
-			return (int) ( $counts[ $group ][ $status ][ $field ] ?? 0 );
-		};
-		$library = $n( 'library', 'used' ) + $n( 'library', 'weak' ) + $n( 'library', 'unused' );
-		$waste   = $n( 'library', 'unused', 'bytes' ) + $n( 'stray', 'unused', 'bytes' );
-		$cards   = array(
-			array( __( 'Images in the Media Library', 'webp-migrator' ), number_format_i18n( $library ) ),
-			array( __( 'Used', 'webp-migrator' ), number_format_i18n( $n( 'library', 'used' ) ) ),
-			array( __( 'Only in drafts, trash or caches', 'webp-migrator' ), number_format_i18n( $n( 'library', 'weak' ) ) ),
-			array( __( 'Unused images', 'webp-migrator' ), number_format_i18n( $n( 'library', 'unused' ) ) ),
-			array( __( 'Unused files not in the Media Library', 'webp-migrator' ), number_format_i18n( $n( 'stray', 'unused' ) ) ),
-			array( __( 'Space taken by unused images and files', 'webp-migrator' ), $waste ? size_format( $waste, 1 ) : '—' ),
+	private static function usage_count( array $latest, string $group, string $status, string $field = 'n' ): int {
+		return (int) ( $latest['counts'][ $group ][ $status ][ $field ] ?? 0 );
+	}
+
+	/**
+	 * Summary of the latest scan: Media Library images and files not in the Media Library
+	 * as two separate totals with their breakdowns. Each row opens its list.
+	 *
+	 * @param array  $latest  Scan summary.
+	 * @param string $current Current list view.
+	 */
+	private static function usage_summary( array $latest, string $current ): void {
+		$groups = array(
+			'library' => array(
+				'title' => __( 'Images in the Media Library', 'webp-migrator' ),
+				'help'  => __( 'Each image counts once, together with all its sizes.', 'webp-migrator' ),
+				'all'   => 'all',
+				'rows'  => array(
+					'used'   => 'used',
+					'weak'   => 'weak',
+					'unused' => 'unused',
+				),
+			),
+			'stray'   => array(
+				'title' => __( 'Image files not in the Media Library', 'webp-migrator' ),
+				'help'  => __( 'Files in the uploads folder that no Media Library image owns. Counted on their own, never in the Media Library numbers.', 'webp-migrator' ),
+				'all'   => 'stray_all',
+				'rows'  => array(
+					'used'   => 'stray_used',
+					'weak'   => 'stray_weak',
+					'unused' => 'stray',
+				),
+			),
 		);
-		echo '<ul class="wpmig-cards">';
-		foreach ( $cards as $card ) {
-			echo '<li class="wpmig-card"><span class="wpmig-card__label">' . esc_html( $card[0] ) . '</span><span class="wpmig-card__value">' . esc_html( $card[1] ) . '</span></li>';
+		$labels = array(
+			'used'   => __( 'Used', 'webp-migrator' ),
+			'weak'   => __( 'Only in drafts, trashed posts or caches', 'webp-migrator' ),
+			'unused' => __( 'Unused', 'webp-migrator' ),
+		);
+
+		echo '<div class="wpmig-usage-summary">';
+		foreach ( $groups as $group => $def ) {
+			$total = 0;
+			foreach ( array_keys( $def['rows'] ) as $status ) {
+				$total += self::usage_count( $latest, $group, $status );
+			}
+			$title_id = 'wpmig-usage-' . $group;
+			echo '<section class="wpmig-usage-group" aria-labelledby="' . esc_attr( $title_id ) . '">';
+			printf(
+				'<h2 class="wpmig-usage-group__head" id="%1$s"><a href="%2$s"%3$s><span>%4$s</span> <span class="wpmig-usage-group__total">%5$s</span></a></h2>',
+				esc_attr( $title_id ),
+				esc_url( Admin::url( 'usage', array( 'usage' => $def['all'] ) ) ),
+				$current === $def['all'] ? ' aria-current="page"' : '',
+				esc_html( $def['title'] ),
+				esc_html( number_format_i18n( $total ) )
+			);
+			if ( $total > 0 ) {
+				echo '<div class="wpmig-usage-bar" aria-hidden="true">';
+				foreach ( array_keys( $def['rows'] ) as $status ) {
+					$pct = 100 * self::usage_count( $latest, $group, $status ) / $total;
+					if ( $pct > 0 ) {
+						echo '<span class="is-' . esc_attr( $status ) . '" style="width:' . esc_attr( number_format( max( 0.6, $pct ), 2, '.', '' ) ) . '%"></span>';
+					}
+				}
+				echo '</div>';
+			}
+			echo '<ul class="wpmig-usage-rows">';
+			foreach ( $def['rows'] as $status => $view ) {
+				$count = self::usage_count( $latest, $group, $status );
+				$bytes = 'unused' === $status ? self::usage_count( $latest, $group, $status, 'bytes' ) : 0;
+				printf(
+					'<li class="is-%1$s%2$s"><a href="%3$s"%4$s><span class="wpmig-usage-rows__dot" aria-hidden="true"></span><span class="wpmig-usage-rows__label">%5$s</span><span class="wpmig-usage-rows__size">%6$s</span><span class="wpmig-usage-rows__num">%7$s</span></a></li>',
+					esc_attr( $status ),
+					$current === $view ? ' is-current' : '',
+					esc_url( Admin::url( 'usage', array( 'usage' => $view ) ) ),
+					$current === $view ? ' aria-current="page"' : '',
+					esc_html( $labels[ $status ] ),
+					esc_html( $bytes ? size_format( $bytes, 1 ) : '' ),
+					esc_html( number_format_i18n( $count ) )
+				);
+			}
+			echo '</ul>';
+			echo '<p class="description">' . esc_html( $def['help'] ) . '</p>';
+			echo '</section>';
 		}
-		echo '</ul>';
+		echo '</div>';
+
+		$removed_images = self::usage_count( $latest, 'library', 'removed' );
+		$removed_files  = self::usage_count( $latest, 'stray', 'removed' );
+		if ( $removed_images || $removed_files ) {
+			printf(
+				'<p class="wpmig-usage-removed">%1$s <a href="%2$s">%3$s</a> · <a href="%4$s">%5$s</a></p>',
+				esc_html(
+					sprintf(
+						/* translators: 1: number of images, 2: number of files. */
+						__( 'Moved to the plugin Trash since this scan: %1$s Media Library images and %2$s files not in the Media Library. They are not counted above.', 'webp-migrator' ),
+						number_format_i18n( $removed_images ),
+						number_format_i18n( $removed_files )
+					)
+				),
+				esc_url( Admin::url( 'usage', array( 'usage' => 'removed' ) ) ),
+				esc_html__( 'List them', 'webp-migrator' ),
+				esc_url( Admin::url( 'trash' ) ),
+				esc_html__( 'Open the plugin Trash', 'webp-migrator' )
+			);
+		}
 
 		$notes = array();
 		/* translators: %s: date and time. */
@@ -820,46 +880,133 @@ final class Pages {
 	}
 
 	/**
-	 * Confirmation before moving unused images or files to the Trash.
+	 * "Remove unused" panel: one tick per group, leading to the confirmation screen.
+	 * Unused Media Library images are ticked by default; files not in the Media Library are not.
+	 *
+	 * @param array $latest Scan summary.
+	 */
+	private static function usage_remove_panel( array $latest ): void {
+		$library = self::usage_count( $latest, 'library', 'unused' );
+		$stray   = self::usage_count( $latest, 'stray', 'unused' );
+		if ( ! $library && ! $stray ) {
+			return;
+		}
+		$options = array(
+			'unused' => array(
+				'count'   => $library,
+				/* translators: %s: number of images. */
+				'label'   => sprintf( _n( '%s unused Media Library image', '%s unused Media Library images', $library, 'webp-migrator' ), number_format_i18n( $library ) ),
+				'detail'  => sprintf(
+					/* translators: %s: size. */
+					__( '%s. Removed from the Media Library, all sizes included.', 'webp-migrator' ),
+					size_format( self::usage_count( $latest, 'library', 'unused', 'bytes' ), 1 ) ?: '0 B'
+				),
+				'checked' => $library > 0,
+			),
+			'stray'  => array(
+				'count'   => $stray,
+				/* translators: %s: number of files. */
+				'label'   => sprintf( _n( '%s unused file not in the Media Library', '%s unused files not in the Media Library', $stray, 'webp-migrator' ), number_format_i18n( $stray ) ),
+				'detail'  => sprintf(
+					/* translators: %s: size. */
+					__( '%s. Files in the uploads folder that no Media Library image owns.', 'webp-migrator' ),
+					size_format( self::usage_count( $latest, 'stray', 'unused', 'bytes' ), 1 ) ?: '0 B'
+				),
+				'checked' => false,
+			),
+		);
+		echo '<form method="get" action="' . esc_url( admin_url( 'admin.php' ) ) . '" class="wpmig-remove-panel">';
+		echo '<input type="hidden" name="page" value="wpmig-usage" />';
+		echo '<input type="hidden" name="view" value="remove" />';
+		echo '<input type="hidden" name="all" value="1" />';
+		echo '<fieldset><legend><h2>' . esc_html__( 'Remove unused', 'webp-migrator' ) . '</h2></legend>';
+		echo '<p class="description">' . esc_html__( 'Tick what to move to the plugin Trash. Only what you tick is moved. The next screen lists everything before anything moves, and all of it can be restored.', 'webp-migrator' ) . '</p>';
+		foreach ( $options as $view => $option ) {
+			$id = 'wpmig-remove-' . $view;
+			printf(
+				'<label class="wpmig-remove-panel__option" for="%1$s"><input type="checkbox" id="%1$s" name="views[]" value="%2$s"%3$s%4$s /> <span><strong>%5$s</strong><br><span class="description">%6$s</span></span></label>',
+				esc_attr( $id ),
+				esc_attr( $view ),
+				$option['checked'] ? ' checked' : '',
+				$option['count'] ? '' : ' disabled',
+				esc_html( $option['label'] ),
+				esc_html( $option['detail'] )
+			);
+		}
+		echo '<p><button type="submit" class="button" id="wpmig-remove-review">' . esc_html__( 'Review what will be moved…', 'webp-migrator' ) . '</button></p>';
+		echo '</fieldset></form>';
+	}
+
+	/**
+	 * Confirmation before moving unused images or files to the plugin Trash.
 	 */
 	private static function usage_remove_confirm(): void {
-		$view = Usage_Table::current_view();
-		$all  = ! empty( $_GET['all'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view; the action has its own nonce.
+		$all = ! empty( $_GET['all'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view; the action has its own nonce.
+		if ( isset( $_GET['views'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view.
+			$views = Usage_Cleanup::clean_views( array_map( 'sanitize_key', (array) wp_unslash( $_GET['views'] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized by sanitize_key and the whitelist.
+		} else {
+			$views = Usage_Cleanup::clean_views( array( Usage_Table::current_view() ) );
+		}
 		$raw  = isset( $_GET['ids'] ) ? sanitize_text_field( wp_unslash( $_GET['ids'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view.
 		$ids  = $all ? array() : Usage_Cleanup::clean_ids( explode( ',', $raw ) );
-		$back = Admin::url( 'usage', array( 'usage' => $view ) );
-		self::open( __( 'Move unused images to the Trash', 'webp-migrator' ) );
+		$back = Admin::url( 'usage', array( 'usage' => 1 === count( $views ) ? $views[0] : 'unused' ) );
+		self::open( __( 'Move unused images to the plugin Trash', 'webp-migrator' ) );
 		echo '<p><a href="' . esc_url( $back ) . '">&larr; ' . esc_html__( 'Back to Media usage', 'webp-migrator' ) . '</a></p>';
 
 		$scan = Usage_Store::latest();
-		if ( ! $scan || ! in_array( $view, Usage_Cleanup::REMOVABLE_VIEWS, true ) || ( ! $all && ! $ids ) ) {
-			echo '<p>' . esc_html__( 'Nothing to move. Choose unused images or unused files on the Media usage page.', 'webp-migrator' ) . '</p>';
+		if ( ! $scan || ! $views || ( ! $all && ! $ids ) ) {
+			echo '<p>' . esc_html__( 'Nothing to move. On the Media usage page, tick unused Media Library images, unused files not in the Media Library, or both.', 'webp-migrator' ) . '</p>';
 			self::close();
 			return;
 		}
-		$preview = Usage_Cleanup::preview( $view, $ids, 50 );
+		$preview = Usage_Cleanup::preview( $views, $ids, 50 );
 		if ( ! $preview['count'] ) {
-			echo '<p>' . esc_html__( 'None of the selected images can be moved to the Trash (they may be in use now or already removed).', 'webp-migrator' ) . '</p>';
+			echo '<p>' . esc_html__( 'None of the selected images can be moved to the plugin Trash (they may be in use now or already removed).', 'webp-migrator' ) . '</p>';
 			self::close();
 			return;
 		}
 
-		$days = (int) Settings::get( 'trash_retention_days' );
-		echo '<p>' . esc_html(
-			'stray' === $view
-				/* translators: 1: number of files, 2: size. */
-				? sprintf( _n( '%1$d file that belongs to no Media Library image (%2$s) will be moved to the plugin Trash.', '%1$d files that belong to no Media Library image (%2$s) will be moved to the plugin Trash.', $preview['count'], 'webp-migrator' ), $preview['count'], size_format( $preview['bytes'], 1 ) ?: '0 B' )
+		// What is included, per group, and what is explicitly left alone.
+		$library = in_array( 'unused', $views, true ) ? Usage_Cleanup::preview( array( 'unused' ), $ids, 0 ) : null;
+		$stray   = in_array( 'stray', $views, true ) ? Usage_Cleanup::preview( array( 'stray' ), $ids, 0 ) : null;
+		echo '<h2>' . esc_html__( 'What will be moved', 'webp-migrator' ) . '</h2>';
+		echo '<ul class="wpmig-remove-summary">';
+		if ( $library && $library['count'] ) {
+			echo '<li class="is-included"><strong>' . esc_html(
 				/* translators: 1: number of images, 2: number of files, 3: size. */
-				: sprintf( _n( '%1$d Media Library image (%2$d files, %3$s) will be removed from the Media Library and its files moved to the plugin Trash.', '%1$d Media Library images (%2$d files, %3$s) will be removed from the Media Library and their files moved to the plugin Trash.', $preview['count'], 'webp-migrator' ), $preview['count'], $preview['files'], size_format( $preview['bytes'], 1 ) ?: '0 B' )
-		) . '</p>';
+				sprintf( _n( '%1$s Media Library image (%2$s files, %3$s)', '%1$s Media Library images (%2$s files, %3$s)', $library['count'], 'webp-migrator' ), number_format_i18n( $library['count'] ), number_format_i18n( $library['files'] ), size_format( $library['bytes'], 1 ) ?: '0 B' )
+			) . '</strong> ' . esc_html__( 'are removed from the Media Library; their files go to the plugin Trash.', 'webp-migrator' ) . '</li>';
+		}
+		if ( $stray && $stray['count'] ) {
+			echo '<li class="is-included"><strong>' . esc_html(
+				/* translators: 1: number of files, 2: size. */
+				sprintf( _n( '%1$s file not in the Media Library (%2$s)', '%1$s files not in the Media Library (%2$s)', $stray['count'], 'webp-migrator' ), number_format_i18n( $stray['count'] ), size_format( $stray['bytes'], 1 ) ?: '0 B' )
+			) . '</strong> ' . esc_html__( 'go to the plugin Trash.', 'webp-migrator' ) . '</li>';
+		}
+		if ( $all ) {
+			$left_library = self::usage_count( $scan, 'library', 'unused' );
+			$left_stray   = self::usage_count( $scan, 'stray', 'unused' );
+			if ( ! $library && $left_library ) {
+				/* translators: %s: number of images. */
+				echo '<li class="is-excluded">' . esc_html( sprintf( __( 'Not included: %s unused Media Library images. They stay in the Media Library.', 'webp-migrator' ), number_format_i18n( $left_library ) ) ) . '</li>';
+			}
+			if ( ! $stray && $left_stray ) {
+				/* translators: %s: number of files. */
+				echo '<li class="is-excluded">' . esc_html( sprintf( __( 'Not included: %s unused files not in the Media Library. They stay where they are.', 'webp-migrator' ), number_format_i18n( $left_stray ) ) ) . '</li>';
+			}
+		}
+		echo '</ul>';
+
+		$days = (int) Settings::get( 'trash_retention_days' );
 		echo '<ul class="wpmig-list">';
 		echo '<li>' . esc_html(
 			$days > 0
 				/* translators: %d: days. */
-				? sprintf( _n( 'You can restore them from the Trash page for %d day; after that they are deleted permanently.', 'You can restore them from the Trash page for %d days; after that they are deleted permanently.', $days, 'webp-migrator' ), $days )
-				: __( 'You can restore them from the Trash page until you delete them there.', 'webp-migrator' )
+				? sprintf( _n( 'You can restore them from the plugin Trash page for %d day; after that they are deleted permanently.', 'You can restore them from the plugin Trash page for %d days; after that they are deleted permanently.', $days, 'webp-migrator' ), $days )
+				: __( 'You can restore them from the plugin Trash page until you delete them there.', 'webp-migrator' )
 		) . '</li>';
-		if ( 'stray' !== $view ) {
+		echo '<li>' . esc_html__( 'The plugin Trash is separate from the WordPress trash: removed images do not appear in Media > Library while they are there.', 'webp-migrator' ) . '</li>';
+		if ( $library ) {
 			echo '<li>' . esc_html__( 'Restoring brings each image back to the Media Library with the same ID, title, alt text and files.', 'webp-migrator' ) . '</li>';
 		}
 		echo '<li>' . esc_html__( 'Uses from outside the site (emails, other sites, shared links) and IDs used only in custom code were not detected. Check the list before you continue.', 'webp-migrator' ) . '</li>';
@@ -877,18 +1024,29 @@ final class Pages {
 		} else {
 			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 			self::post_fields( 'wpmig_usage_remove', 'wpmig_usage_remove' );
-			echo '<input type="hidden" name="usage" value="' . esc_attr( $view ) . '" />';
+			foreach ( $views as $view ) {
+				echo '<input type="hidden" name="views[]" value="' . esc_attr( $view ) . '" />';
+			}
 			if ( $all ) {
 				echo '<input type="hidden" name="all" value="1" />';
 			} else {
 				echo '<input type="hidden" name="ids" value="' . esc_attr( implode( ',', $ids ) ) . '" />';
 			}
+			$n_library = $library ? $library['count'] : 0;
+			$n_stray   = $stray ? $stray['count'] : 0;
+			if ( $n_library && $n_stray ) {
+				/* translators: 1: number of images, 2: number of files. */
+				$button = sprintf( __( 'Move %1$s images and %2$s files to the plugin Trash', 'webp-migrator' ), number_format_i18n( $n_library ), number_format_i18n( $n_stray ) );
+			} elseif ( $n_library ) {
+				/* translators: %s: number of images. */
+				$button = sprintf( _n( 'Move %s image to the plugin Trash', 'Move %s images to the plugin Trash', $n_library, 'webp-migrator' ), number_format_i18n( $n_library ) );
+			} else {
+				/* translators: %s: number of files. */
+				$button = sprintf( _n( 'Move %s file to the plugin Trash', 'Move %s files to the plugin Trash', $n_stray, 'webp-migrator' ), number_format_i18n( $n_stray ) );
+			}
 			printf(
 				'<p><button type="submit" class="button button-primary">%1$s</button> <a class="button" href="%2$s">%3$s</a></p>',
-				esc_html(
-					/* translators: %s: number of images or files. */
-					sprintf( __( 'Move %s to the Trash', 'webp-migrator' ), number_format_i18n( $preview['count'] ) )
-				),
+				esc_html( $button ),
 				esc_url( $back ),
 				esc_html__( 'Cancel', 'webp-migrator' )
 			);
@@ -896,7 +1054,7 @@ final class Pages {
 		}
 
 		/* translators: %d: number of rows shown. */
-		echo '<h2>' . esc_html( $preview['count'] > count( $preview['rows'] ) ? sprintf( __( 'The %d largest', 'webp-migrator' ), count( $preview['rows'] ) ) : __( 'Images', 'webp-migrator' ) ) . '</h2>';
+		echo '<h2>' . esc_html( $preview['count'] > count( $preview['rows'] ) ? sprintf( __( 'The %d largest', 'webp-migrator' ), count( $preview['rows'] ) ) : __( 'Everything that will be moved', 'webp-migrator' ) ) . '</h2>';
 		echo '<table class="widefat striped"><thead><tr>';
 		foreach ( array( __( 'File', 'webp-migrator' ), __( 'Media Library', 'webp-migrator' ), __( 'Size on disk', 'webp-migrator' ) ) as $head ) {
 			echo '<th scope="col">' . esc_html( $head ) . '</th>';
@@ -1034,7 +1192,7 @@ final class Pages {
 	 */
 	public static function trash(): void {
 		self::guard();
-		self::open( __( 'Trash', 'webp-migrator' ) );
+		self::open( __( 'Plugin Trash', 'webp-migrator' ) );
 		$groups = Trash::groups();
 		$days   = (int) Settings::get( 'trash_retention_days' );
 		echo '<p>' . esc_html(
@@ -1043,6 +1201,7 @@ final class Pages {
 				? sprintf( _n( 'Files are deleted permanently %d day after they were moved here.', 'Files are deleted permanently %d days after they were moved here.', $days, 'webp-migrator' ), $days )
 				: __( 'Automatic purging is off; originals stay here until you delete them.', 'webp-migrator' )
 		) . '</p>';
+		echo '<p>' . esc_html__( 'Files that WebP Migrator moved out of uploads: originals of converted images, and unused images and files you removed on the Media usage page. This is separate from the WordPress trash.', 'webp-migrator' ) . '</p>';
 		echo '<p class="description">' . esc_html__( 'The Trash folder is protected with index.php, .htaccess and web.config deny rules, and is excluded from all scans. On nginx, add the deny snippet from the Settings page.', 'webp-migrator' ) . '</p>';
 
 		if ( ! $groups ) {

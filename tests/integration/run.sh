@@ -127,6 +127,7 @@ X wp eval-file /tests/admin-smoke.php | tee /tmp/wpmig-admin-usage.txt
 echo "== remove unused images, then restore them"
 X wp eval-file /tests/usage.php prepare-remove $IDS
 X wp webp-migrator usage remove --status=unused --yes
+X wp eval '$u = wp_upload_dir(); echo file_exists( $u["basedir"] . "/2020/01/stray.jpg" ) ? "ok:   stray file kept when only Media Library images were removed\n" : "FAIL: stray file was removed together with Media Library images\n";' | tee /tmp/wpmig-keep-stray.txt
 X wp webp-migrator usage remove --status=stray --yes
 X wp eval-file /tests/usage.php removed $IDS | tee /tmp/wpmig-removed.txt
 X wp eval-file /tests/admin-smoke.php | tee /tmp/wpmig-admin-removed.txt

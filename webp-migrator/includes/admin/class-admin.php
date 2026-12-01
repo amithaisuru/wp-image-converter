@@ -186,7 +186,7 @@ final class Admin {
 					esc_html(
 						sprintf(
 							/* translators: 1: number of files, 2: date. */
-							_n( 'WebP Migrator will permanently delete %1$d original image file from its Trash on %2$s.', 'WebP Migrator will permanently delete %1$d original image files from its Trash on %2$s.', $files, 'webp-migrator' ),
+							_n( 'WebP Migrator will permanently delete %1$d file from its plugin Trash on %2$s.', 'WebP Migrator will permanently delete %1$d files from its plugin Trash on %2$s.', $files, 'webp-migrator' ),
 							$files,
 							wp_date( get_option( 'date_format' ), (int) $first )
 						)

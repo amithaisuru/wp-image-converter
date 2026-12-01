@@ -25,13 +25,20 @@ final class Usage_Store {
 	/** Most usage rows loaded for one image's "where used" list. */
 	const WHERE_LIMIT = 2000;
 
-	/** List views: key => WHERE fragment on primary rows (Media Library images and stray files). */
+	/**
+	 * List views: key => WHERE fragment on primary rows. Each view covers one group only:
+	 * Media Library images (attachment_id > 0) or files that belong to no image ("stray").
+	 */
 	const VIEWS = array(
-		'unused' => "attachment_id > 0 AND status = 'unused'",
-		'stray'  => "attachment_id = 0 AND status = 'unused'",
-		'weak'   => "status = 'weak'",
-		'used'   => "status = 'used'",
-		'all'    => '1 = 1',
+		'unused'     => "attachment_id > 0 AND status = 'unused'",
+		'weak'       => "attachment_id > 0 AND status = 'weak'",
+		'used'       => "attachment_id > 0 AND status = 'used'",
+		'all'        => "attachment_id > 0 AND status <> 'removed'",
+		'stray'      => "attachment_id = 0 AND status = 'unused'",
+		'stray_weak' => "attachment_id = 0 AND status = 'weak'",
+		'stray_used' => "attachment_id = 0 AND status = 'used'",
+		'stray_all'  => "attachment_id = 0 AND status <> 'removed'",
+		'removed'    => "status = 'removed'",
 	);
 
 	const FILE_DEFAULTS = array(
@@ -290,8 +297,29 @@ final class Usage_Store {
 	 * @return array{0:string,1:array}
 	 */
 	public static function view_where( int $scan_id, string $view, string $search = '' ): array {
+		return self::views_where( $scan_id, array( $view ), $search );
+	}
+
+	/**
+	 * WHERE clause and arguments for rows in any of several views.
+	 *
+	 * @param int      $scan_id Scan.
+	 * @param string[] $views   Keys of VIEWS (unknown keys are ignored; none left means "unused").
+	 * @param string   $search  File name part, or an attachment ID.
+	 * @return array{0:string,1:array}
+	 */
+	public static function views_where( int $scan_id, array $views, string $search = '' ): array {
 		global $wpdb;
-		$sql  = 'scan_id = %d AND is_primary = 1 AND ' . ( self::VIEWS[ $view ] ?? self::VIEWS['unused'] );
+		$parts = array();
+		foreach ( array_unique( $views ) as $view ) {
+			if ( isset( self::VIEWS[ $view ] ) ) {
+				$parts[] = '(' . self::VIEWS[ $view ] . ')';
+			}
+		}
+		if ( ! $parts ) {
+			$parts[] = '(' . self::VIEWS['unused'] . ')';
+		}
+		$sql  = 'scan_id = %d AND is_primary = 1 AND (' . implode( ' OR ', $parts ) . ')';
 		$args = array( $scan_id );
 		if ( '' !== $search ) {
 			if ( ctype_digit( $search ) ) {

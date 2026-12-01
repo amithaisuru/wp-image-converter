@@ -329,16 +329,8 @@ final class CLI {
 	 * : For "remove": do not ask for confirmation.
 	 *
 	 * [--status=<status>]
-	 * : For "list": which images to list. For "remove": unused (Media Library images) or stray (files not in the Media Library).
-	 * ---
-	 * default: unused
-	 * options:
-	 *   - unused
-	 *   - stray
-	 *   - weak
-	 *   - used
-	 *   - all
-	 * ---
+	 * : For "list": Media Library images: unused (default), weak, used, all; files not in the Media Library: stray (unused), stray_weak, stray_used, stray_all; or removed.
+	 * For "remove": unused (Media Library images), stray (files not in the Media Library), or both as "unused,stray".
 	 *
 	 * [--format=<format>]
 	 * : Output format.
@@ -387,17 +379,25 @@ final class CLI {
 			return;
 		}
 		if ( 'remove' === $action ) {
-			$status = (string) ( $assoc_args['status'] ?? 'unused' );
-			$ids    = isset( $assoc_args['ids'] ) ? Usage_Cleanup::clean_ids( explode( ',', (string) $assoc_args['ids'] ) ) : array();
+			$views = Usage_Cleanup::clean_views( explode( ',', (string) ( $assoc_args['status'] ?? 'unused' ) ) );
+			if ( ! $views ) {
+				WP_CLI::error( 'For "remove", --status must be unused, stray or unused,stray.' );
+			}
+			$ids = isset( $assoc_args['ids'] ) ? Usage_Cleanup::clean_ids( explode( ',', (string) $assoc_args['ids'] ) ) : array();
 			if ( isset( $assoc_args['ids'] ) && ! $ids ) {
 				WP_CLI::error( 'No valid IDs in --ids.' );
 			}
-			$preview = Usage_Cleanup::preview( $status, $ids, 0 );
-			if ( ! $preview['count'] ) {
-				WP_CLI::error( 'Nothing to remove. Use --status=unused or --status=stray after a scan.' );
+			$parts = array();
+			foreach ( $views as $view ) {
+				$one     = Usage_Cleanup::preview( array( $view ), $ids, 0 );
+				$parts[] = sprintf( 'unused' === $view ? '%d Media Library images (%s)' : '%d files not in the Media Library (%s)', $one['count'], size_format( $one['bytes'], 1 ) ?: '0 B' );
 			}
-			WP_CLI::confirm( sprintf( 'Move %d unused images or files (%s) to the plugin Trash?', $preview['count'], size_format( $preview['bytes'], 1 ) ), $assoc_args );
-			$run_id = Usage_Cleanup::start( $status, $ids );
+			$preview = Usage_Cleanup::preview( $views, $ids, 0 );
+			if ( ! $preview['count'] ) {
+				WP_CLI::error( 'Nothing to remove. Use --status=unused, --status=stray or --status=unused,stray after a scan.' );
+			}
+			WP_CLI::confirm( sprintf( 'Move %s to the plugin Trash?', implode( ' and ', $parts ) ), $assoc_args );
+			$run_id = Usage_Cleanup::start( $views, $ids );
 			if ( is_wp_error( $run_id ) ) {
 				WP_CLI::error( $run_id->get_error_message() );
 			}

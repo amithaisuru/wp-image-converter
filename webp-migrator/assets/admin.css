@@ -265,3 +265,195 @@
 		grid-template-columns: 1fr 1fr;
 	}
 }
+
+/* Media usage summary: two separate groups, each a total with its breakdown. */
+.wpmig .wpmig-usage-summary {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+	gap: 16px;
+	margin: 16px 0 12px;
+}
+
+.wpmig .wpmig-usage-group {
+	min-width: 0;
+	padding: 14px 18px 12px;
+	background: #fff;
+	border: 1px solid #c3c4c7;
+	border-radius: 4px;
+}
+
+.wpmig .wpmig-usage-group__head {
+	margin: 0 0 10px;
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.wpmig .wpmig-usage-group__head a {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	color: #1d2327;
+	text-decoration: none;
+}
+
+.wpmig .wpmig-usage-group__head a:hover span:first-child,
+.wpmig .wpmig-usage-group__head a[aria-current] span:first-child {
+	text-decoration: underline;
+}
+
+.wpmig .wpmig-usage-group__total {
+	font-size: 26px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
+.wpmig .wpmig-usage-bar {
+	display: flex;
+	height: 8px;
+	margin: 0 0 10px;
+	overflow: hidden;
+	background: #f0f0f1;
+	border-radius: 4px;
+}
+
+.wpmig .wpmig-usage-bar span {
+	display: block;
+	height: 100%;
+}
+
+.wpmig .wpmig-usage-bar .is-used,
+.wpmig .wpmig-usage-rows .is-used .wpmig-usage-rows__dot {
+	background: #00a32a;
+}
+
+.wpmig .wpmig-usage-bar .is-weak,
+.wpmig .wpmig-usage-rows .is-weak .wpmig-usage-rows__dot {
+	background: #dba617;
+}
+
+.wpmig .wpmig-usage-bar .is-unused,
+.wpmig .wpmig-usage-rows .is-unused .wpmig-usage-rows__dot {
+	background: #d63638;
+}
+
+.wpmig .wpmig-usage-rows {
+	margin: 0 0 8px;
+	padding: 0;
+	list-style: none;
+	border-top: 1px solid #f0f0f1;
+}
+
+.wpmig .wpmig-usage-rows li {
+	margin: 0;
+	border-bottom: 1px solid #f0f0f1;
+}
+
+.wpmig .wpmig-usage-rows a {
+	display: grid;
+	grid-template-columns: 10px minmax(0, 1fr) auto auto;
+	align-items: center;
+	gap: 10px;
+	padding: 7px 8px 7px 4px;
+	color: #1d2327;
+	text-decoration: none;
+}
+
+.wpmig .wpmig-usage-rows a:hover,
+.wpmig .wpmig-usage-rows a:focus {
+	background: #f6f7f7;
+}
+
+.wpmig .wpmig-usage-rows .is-current a {
+	background: #f0f6fc;
+	box-shadow: inset 3px 0 0 #2271b1;
+}
+
+.wpmig .wpmig-usage-rows__dot {
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+}
+
+.wpmig .wpmig-usage-rows__size {
+	color: #646970;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+
+.wpmig .wpmig-usage-rows__num {
+	min-width: 4ch;
+	text-align: right;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
+.wpmig .wpmig-usage-rows .is-unused .wpmig-usage-rows__label,
+.wpmig .wpmig-usage-rows .is-unused .wpmig-usage-rows__num {
+	color: #b32d2e;
+	font-weight: 600;
+}
+
+.wpmig .wpmig-usage-removed {
+	margin: 0 0 16px;
+}
+
+/* "Remove unused" panel: one tick per group. */
+.wpmig .wpmig-remove-panel {
+	max-width: 720px;
+	margin: 8px 0 24px;
+	padding: 4px 18px 6px;
+	background: #fff;
+	border: 1px solid #c3c4c7;
+	border-left: 4px solid #d63638;
+	border-radius: 4px;
+}
+
+.wpmig .wpmig-remove-panel fieldset {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.wpmig .wpmig-remove-panel legend h2 {
+	margin: 12px 0 4px;
+	font-size: 14px;
+}
+
+.wpmig .wpmig-remove-panel__option {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	margin: 10px 0;
+}
+
+.wpmig .wpmig-remove-panel__option input {
+	margin-top: 3px;
+}
+
+.wpmig .wpmig-remove-summary {
+	margin: 0 0 16px;
+	padding: 0;
+	list-style: none;
+}
+
+.wpmig .wpmig-remove-summary li {
+	margin: 0 0 6px;
+	padding: 8px 12px;
+	background: #fff;
+	border: 1px solid #c3c4c7;
+	border-radius: 4px;
+}
+
+.wpmig .wpmig-remove-summary .is-included {
+	border-left: 4px solid #d63638;
+}
+
+.wpmig .wpmig-remove-summary .is-excluded {
+	color: #50575e;
+	border-left: 4px solid #00a32a;
+}
+
+.wpmig .wpmig-usage-list-title {
+	margin: 24px 0 4px;
+}

@@ -52,18 +52,18 @@ WebP Migrator > Media usage finds out which images are used on the site, and whe
 * **Uses by ID** are found in featured images, blocks (image, cover, media & text, gallery and media attributes of other blocks), `wp-image-N` classes, gallery and page builder shortcodes, Elementor, site icon and logo, theme settings, image and gallery widgets, ACF image, gallery and file fields (also in ACF blocks), Yoast SEO, Rank Math and WooCommerce galleries, placeholder and category images. More rules can be added with the `wpmig_usage_id_rules` filter.
 * **Theme and plugin files** and CSS files in uploads (page builder caches) are scanned too.
 
-A Media Library image is *used* when any of its files or its ID is used; then all of its sizes count as used. Each image and file is shown as **Used**, **Only in drafts, trash or caches** (drafts, trash, revisions, inactive themes or plugins, caches and indexes) or **Unused**. Open an image to see every place it is used, with edit links. Lists and places can be exported as CSV, and the Media Library list shows a Usage column.
+A Media Library image is *used* when any of its files or its ID is used; then all of its sizes count as used. The summary shows two separate totals: **Images in the Media Library** (used + only in drafts, trashed posts or caches + unused) and **Image files not in the Media Library** (files in uploads that no Media Library image owns), each with the same breakdown. The two never overlap. Click a row of the summary to list those images. Open an image to see every place it is used, with edit links. Lists and places can be exported as CSV, and the Media Library list shows a Usage column.
 
 Uses from outside the site (emails, other sites, shared links) and IDs built in custom code cannot be detected, so check unused images before deleting them.
 
-**Removing unused images.** On the *Unused images* and *Unused files not in the Media Library* tabs, select images and choose *Move to Trash*, or move the whole list. A confirmation screen shows what will go. Media Library images are removed from the Media Library and all their files are moved to the plugin Trash; a snapshot of the database record is kept. Files outside the Media Library are moved to the Trash. Restore a group from the Trash page: images come back with the same ID, title, alt text and files. Removed files are deleted permanently after the Trash retention period, like converted originals.
+**Removing unused images.** In the *Remove unused* box, tick *unused Media Library images*, *unused files not in the Media Library*, or both (only the first is ticked by default), or select single rows in either unused list and choose *Move to plugin Trash*. A confirmation screen lists what will go and what is not included. Media Library images are removed from the Media Library and all their files are moved to the plugin Trash; a snapshot of the database record is kept. Files outside the Media Library are moved to the Trash. Restore a group from the Trash page: images come back with the same ID, title, alt text and files. Removed files are deleted permanently after the Trash retention period, like converted originals.
 
 Safety checks: the removal is refused when posts were edited after the scan (scan again first); images that became a featured image, logo or site icon since the scan, files added to the Media Library since, and files shared by two attachments are skipped.
 
     wp webp-migrator usage scan
-    wp webp-migrator usage list [--status=unused|stray|weak|used|all] [--format=table|csv|json]
+    wp webp-migrator usage list [--status=unused|weak|used|all|stray|stray_weak|stray_used|stray_all|removed] [--format=table|csv|json]
     wp webp-migrator usage where <attachment-id>
-    wp webp-migrator usage remove [--status=unused|stray] [--ids=<file-ids>] [--yes]
+    wp webp-migrator usage remove [--status=unused|stray|unused,stray] [--ids=<file-ids>] [--yes]
     wp webp-migrator usage restore <removal-run-id>
 
 = Encoding on your own computer =

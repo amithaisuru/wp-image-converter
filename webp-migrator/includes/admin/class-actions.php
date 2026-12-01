@@ -571,7 +571,7 @@ final class Actions {
 		$view = Usage_Table::current_view();
 		$ids  = Usage_Cleanup::clean_ids( self::request_ids( 'file' ) );
 		if ( ! $ids ) {
-			Admin::flash( 'error', __( 'Select the images to move to the Trash first.', 'webp-migrator' ) );
+			Admin::flash( 'error', __( 'Select the images to move to the plugin Trash first.', 'webp-migrator' ) );
 			self::back( 'usage', array( 'usage' => $view ) );
 		}
 		self::back(
@@ -589,21 +589,23 @@ final class Actions {
 	 */
 	public static function usage_remove(): void {
 		self::guard( 'wpmig_usage_remove' );
-		$view = self::post_choice( 'usage', Usage_Cleanup::REMOVABLE_VIEWS );
-		$all  = ! empty( $_POST['all'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in guard().
-		$raw  = isset( $_POST['ids'] ) ? sanitize_text_field( wp_unslash( $_POST['ids'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in guard().
-		$ids  = $all ? array() : Usage_Cleanup::clean_ids( explode( ',', $raw ) );
-		if ( '' === $view || ( ! $all && ! $ids ) ) {
-			Admin::flash( 'error', __( 'Nothing was selected.', 'webp-migrator' ) );
+		$raw_views = isset( $_POST['views'] ) ? (array) wp_unslash( $_POST['views'] ) : array(); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- verified in guard(); whitelisted below.
+		$views     = Usage_Cleanup::clean_views( array_map( 'sanitize_key', $raw_views ) );
+		$all       = ! empty( $_POST['all'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in guard().
+		$raw       = isset( $_POST['ids'] ) ? sanitize_text_field( wp_unslash( $_POST['ids'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in guard().
+		$ids       = $all ? array() : Usage_Cleanup::clean_ids( explode( ',', $raw ) );
+		$back      = array( 'usage' => 1 === count( $views ) ? $views[0] : 'unused' );
+		if ( ! $views || ( ! $all && ! $ids ) ) {
+			Admin::flash( 'error', __( 'Nothing was selected. Tick unused Media Library images, unused files not in the Media Library, or both.', 'webp-migrator' ) );
 			self::back( 'usage' );
 		}
-		$run_id = Usage_Cleanup::start( $view, $ids );
+		$run_id = Usage_Cleanup::start( $views, $ids );
 		if ( is_wp_error( $run_id ) ) {
 			Admin::flash( 'error', $run_id->get_error_message() );
-			self::back( 'usage', array( 'usage' => $view ) );
+			self::back( 'usage', $back );
 		}
-		Admin::flash( 'success', __( 'Moving the images to the Trash. You can restore them from the Trash page.', 'webp-migrator' ) );
-		self::back( 'usage', array( 'usage' => $view ) );
+		Admin::flash( 'success', __( 'Moving to the plugin Trash. You can restore everything from the plugin Trash page.', 'webp-migrator' ) );
+		self::back( 'usage', $back );
 	}
 
 	/**

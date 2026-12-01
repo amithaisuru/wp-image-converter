@@ -68,26 +68,38 @@ final class Usage_Cleanup {
 	}
 
 	/**
+	 * The removable views among the given keys, in a fixed order.
+	 *
+	 * @param array $views View keys (e.g. from a request).
+	 * @return string[]
+	 */
+	public static function clean_views( array $views ): array {
+		$views = array_map( 'strval', $views );
+		return array_values( array_intersect( self::REMOVABLE_VIEWS, $views ) );
+	}
+
+	/**
 	 * Rows of the latest scan that a removal would take.
 	 *
-	 * @param string $view Key of REMOVABLE_VIEWS.
-	 * @param int[]  $ids  File row IDs (primary rows), or empty for the whole view.
-	 * @param int    $limit Most rows.
+	 * @param string[] $views Keys of REMOVABLE_VIEWS: "unused" (Media Library images), "stray" (files not in the Media Library).
+	 * @param int[]    $ids   File row IDs (primary rows), or empty for the whole views.
+	 * @param int      $limit Most rows.
 	 * @return array{rows:array,count:int,bytes:int,files:int}
 	 */
-	public static function preview( string $view, array $ids, int $limit = 50 ): array {
+	public static function preview( array $views, array $ids, int $limit = 50 ): array {
 		global $wpdb;
 		$scan_id = Usage_Store::latest_id();
+		$views   = self::clean_views( $views );
 		$out     = array(
 			'rows'  => array(),
 			'count' => 0,
 			'bytes' => 0,
 			'files' => 0,
 		);
-		if ( ! $scan_id || ! in_array( $view, self::REMOVABLE_VIEWS, true ) ) {
+		if ( ! $scan_id || ! $views ) {
 			return $out;
 		}
-		list( $where, $args ) = self::target_where( $scan_id, $view, $ids );
+		list( $where, $args ) = self::target_where( $scan_id, $views, $ids );
 		$table = Usage_Store::files_table();
 		$sum   = $wpdb->get_row( $wpdb->prepare( "SELECT COUNT(*) AS n, SUM(group_bytes) AS b, SUM(group_files) AS f FROM %i WHERE {$where}", array_merge( array( $table ), $args ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- constant fragments.
 		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE {$where} ORDER BY group_bytes DESC, id ASC LIMIT %d", array_merge( array( $table ), $args, array( $limit ) ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- constant fragments.
@@ -102,13 +114,13 @@ final class Usage_Cleanup {
 	/**
 	 * WHERE clause for the targets of a removal.
 	 *
-	 * @param int    $scan_id Scan.
-	 * @param string $view    View.
-	 * @param int[]  $ids     File row IDs (empty = whole view).
+	 * @param int      $scan_id Scan.
+	 * @param string[] $views   Removable views.
+	 * @param int[]    $ids     File row IDs (empty = whole views).
 	 * @return array{0:string,1:array}
 	 */
-	private static function target_where( int $scan_id, string $view, array $ids ): array {
-		list( $where, $args ) = Usage_Store::view_where( $scan_id, $view );
+	private static function target_where( int $scan_id, array $views, array $ids ): array {
+		list( $where, $args ) = Usage_Store::views_where( $scan_id, $views );
 		$ids = self::clean_ids( $ids );
 		if ( $ids ) {
 			$where .= ' AND id IN (' . Repository::placeholders( $ids, '%d' ) . ')';
@@ -134,13 +146,13 @@ final class Usage_Cleanup {
 	}
 
 	/**
-	 * Starts moving the selected unused images (or all of a view) to the Trash.
+	 * Starts moving the selected unused images (or whole views) to the plugin Trash.
 	 *
-	 * @param string $view Key of REMOVABLE_VIEWS.
-	 * @param int[]  $ids  File row IDs of primary rows; empty means the whole view.
+	 * @param string[] $views Keys of REMOVABLE_VIEWS; only these groups are touched.
+	 * @param int[]    $ids   File row IDs of primary rows; empty means everything in the views.
 	 * @return int|WP_Error Run ID.
 	 */
-	public static function start( string $view, array $ids ) {
+	public static function start( array $views, array $ids ) {
 		if ( Repository::get_active_run() ) {
 			return new WP_Error( 'wpmig_active', __( 'Another run is active. Try again when it has finished.', 'webp-migrator' ) );
 		}
@@ -148,16 +160,17 @@ final class Usage_Cleanup {
 		if ( ! $scan ) {
 			return new WP_Error( 'wpmig_no_scan', __( 'Run a media usage scan first.', 'webp-migrator' ) );
 		}
-		if ( ! in_array( $view, self::REMOVABLE_VIEWS, true ) ) {
-			return new WP_Error( 'wpmig_view', __( 'Only unused images and unused files can be moved to the Trash.', 'webp-migrator' ) );
+		$views = self::clean_views( $views );
+		if ( ! $views ) {
+			return new WP_Error( 'wpmig_view', __( 'Tick unused Media Library images, unused files not in the Media Library, or both.', 'webp-migrator' ) );
 		}
 		if ( self::changes_since_scan( $scan ) ) {
 			return new WP_Error( 'wpmig_stale', __( 'Content was edited after the last scan. Scan again before removing images, so nothing that is used now is removed.', 'webp-migrator' ) );
 		}
 		$ids     = self::clean_ids( $ids );
-		$preview = self::preview( $view, $ids, 1 );
+		$preview = self::preview( $views, $ids, 1 );
 		if ( ! $preview['count'] ) {
-			return new WP_Error( 'wpmig_none', __( 'None of the selected images can be moved to the Trash.', 'webp-migrator' ) );
+			return new WP_Error( 'wpmig_none', __( 'None of the selected images can be moved to the plugin Trash.', 'webp-migrator' ) );
 		}
 		$root = Path_Guard::ensure_trash_root();
 		if ( is_wp_error( $root ) ) {
@@ -168,7 +181,7 @@ final class Usage_Cleanup {
 			'remove',
 			array(
 				'scan_id' => (int) $scan['id'],
-				'view'    => $view,
+				'views'   => $views,
 				'ids'     => $ids,
 			),
 			true,
@@ -180,7 +193,7 @@ final class Usage_Cleanup {
 		Logger::info(
 			'run_started',
 			/* translators: %d: number of images or files. */
-			sprintf( _n( 'Moving %d unused image or file to the Trash.', 'Moving %d unused images and files to the Trash.', $preview['count'], 'webp-migrator' ), $preview['count'] ),
+			sprintf( _n( 'Moving %d unused image or file to the plugin Trash.', 'Moving %d unused images and files to the plugin Trash.', $preview['count'], 'webp-migrator' ), $preview['count'] ),
 			array(),
 			$run_id
 		);
@@ -234,11 +247,11 @@ final class Usage_Cleanup {
 	public static function remove_step( int $run_id, array &$state, float $deadline, array $run_state ): bool {
 		global $wpdb;
 		$scan_id = (int) ( $run_state['scan_id'] ?? 0 );
-		$view    = (string) ( $run_state['view'] ?? '' );
+		$views   = self::clean_views( (array) ( $run_state['views'] ?? array() ) );
 		$ids     = (array) ( $run_state['ids'] ?? array() );
 		if ( ! isset( $state['total'] ) ) {
 			$state = array(
-				'total'   => self::preview( $view, $ids, 1 )['count'],
+				'total'   => self::preview( $views, $ids, 1 )['count'],
 				'done'    => 0,
 				'removed' => 0,
 				'skipped' => 0,
@@ -247,7 +260,7 @@ final class Usage_Cleanup {
 				'cursor'  => 0,
 			);
 		}
-		if ( $scan_id !== Usage_Store::latest_id() || ! in_array( $view, self::REMOVABLE_VIEWS, true ) ) {
+		if ( $scan_id !== Usage_Store::latest_id() || ! $views ) {
 			Logger::warning( 'cleanup_stale', __( 'A newer media usage scan exists; the removal stopped.', 'webp-migrator' ), array(), $run_id );
 			return true;
 		}
@@ -255,7 +268,7 @@ final class Usage_Cleanup {
 			if ( Runner::out_of_budget( $deadline ) ) {
 				return false;
 			}
-			list( $where, $args ) = self::target_where( $scan_id, $view, $ids );
+			list( $where, $args ) = self::target_where( $scan_id, $views, $ids );
 			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE {$where} AND id > %d ORDER BY id ASC LIMIT %d", array_merge( array( Usage_Store::files_table() ), $args, array( (int) $state['cursor'], self::BATCH ) ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- constant fragments.
 			if ( ! $rows ) {
 				break;
@@ -272,7 +285,7 @@ final class Usage_Cleanup {
 						Logger::error(
 							'cleanup_failed',
 							/* translators: 1: file, 2: error. */
-							sprintf( __( 'Could not move %1$s to the Trash: %2$s', 'webp-migrator' ), (string) $row['rel'], $result->get_error_message() ),
+							sprintf( __( 'Could not move %1$s to the plugin Trash: %2$s', 'webp-migrator' ), (string) $row['rel'], $result->get_error_message() ),
 							array(),
 							$run_id,
 							(int) $row['attachment_id']
@@ -289,7 +302,7 @@ final class Usage_Cleanup {
 			'cleanup_done',
 			sprintf(
 				/* translators: 1: removed, 2: size, 3: skipped, 4: failed. */
-				__( 'Moved %1$d unused images and files (%2$s) to the Trash; %3$d skipped because they are in use now or changed, %4$d failed.', 'webp-migrator' ),
+				__( 'Moved %1$d unused images and files (%2$s) to the plugin Trash; %3$d skipped because they are in use now or changed, %4$d failed.', 'webp-migrator' ),
 				(int) $state['removed'],
 				size_format( (int) $state['bytes'], 1 ) ?: '0 B',
 				(int) $state['skipped'],

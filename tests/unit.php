@@ -349,5 +349,24 @@ check( 'map no variant of stray file', $umap->resolve( '2024/05/stray-150x150.jp
 check( 'clean ids', \WebPMigrator\Usage_Cleanup::clean_ids( array( '3', 'x', 0, -2, 3, '7' ) ), array( 3, 7 ) );
 check( 'clean ids capped', count( \WebPMigrator\Usage_Cleanup::clean_ids( range( 1, 5000 ) ) ), \WebPMigrator\Usage_Cleanup::MAX_IDS );
 
+check( 'clean views keep order and whitelist', \WebPMigrator\Usage_Cleanup::clean_views( array( 'stray', 'bogus', 'used', 'unused' ) ), array( 'unused', 'stray' ) );
+check( 'clean views none', \WebPMigrator\Usage_Cleanup::clean_views( array( 'all', 'weak' ) ), array() );
+check(
+	'views where: images only',
+	\WebPMigrator\Usage_Store::views_where( 7, array( 'unused' ) ),
+	array( "scan_id = %d AND is_primary = 1 AND ((attachment_id > 0 AND status = 'unused'))", array( 7 ) )
+);
+check(
+	'views where: images and stray files',
+	\WebPMigrator\Usage_Store::views_where( 7, array( 'unused', 'stray' ) ),
+	array( "scan_id = %d AND is_primary = 1 AND ((attachment_id > 0 AND status = 'unused') OR (attachment_id = 0 AND status = 'unused'))", array( 7 ) )
+);
+foreach ( array( 'unused', 'weak', 'used', 'all' ) as $library_view ) {
+	check( "view $library_view is Media Library only", 0 === strpos( \WebPMigrator\Usage_Store::VIEWS[ $library_view ], 'attachment_id > 0' ), true );
+}
+foreach ( array( 'stray', 'stray_weak', 'stray_used', 'stray_all' ) as $stray_view ) {
+	check( "view $stray_view is stray files only", 0 === strpos( \WebPMigrator\Usage_Store::VIEWS[ $stray_view ], 'attachment_id = 0' ), true );
+}
+
 echo "\n$count checks, $fails failed\n";
 exit( $fails ? 1 : 0 );

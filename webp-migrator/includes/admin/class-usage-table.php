@@ -48,16 +48,34 @@ final class Usage_Table extends \WP_List_Table {
 		);
 	}
 
+	/** Group of each view: library (Media Library images), stray (files not in the Media Library), trash. */
+	const GROUPS = array(
+		'unused'     => 'library',
+		'weak'       => 'library',
+		'used'       => 'library',
+		'all'        => 'library',
+		'stray'      => 'stray',
+		'stray_weak' => 'stray',
+		'stray_used' => 'stray',
+		'stray_all'  => 'stray',
+		'removed'    => 'trash',
+	);
+
 	/**
-	 * Views: key => [label] (filters are in Usage_Store::VIEWS).
+	 * Views: key => [heading of the list] (filters are in Usage_Store::VIEWS).
+	 * Every heading names its group, so a list is never mistaken for the other group.
 	 */
 	public static function views_def(): array {
 		return array(
-			'unused' => array( __( 'Unused images', 'webp-migrator' ) ),
-			'stray'  => array( __( 'Unused files not in the Media Library', 'webp-migrator' ) ),
-			'weak'   => array( __( 'Only in drafts, trash or caches', 'webp-migrator' ) ),
-			'used'   => array( __( 'Used', 'webp-migrator' ) ),
-			'all'    => array( __( 'All', 'webp-migrator' ) ),
+			'unused'     => array( __( 'Unused Media Library images', 'webp-migrator' ) ),
+			'weak'       => array( __( 'Media Library images used only in drafts, trashed posts or caches', 'webp-migrator' ) ),
+			'used'       => array( __( 'Used Media Library images', 'webp-migrator' ) ),
+			'all'        => array( __( 'All Media Library images', 'webp-migrator' ) ),
+			'stray'      => array( __( 'Unused files not in the Media Library', 'webp-migrator' ) ),
+			'stray_weak' => array( __( 'Files not in the Media Library, used only in drafts, trashed posts or caches', 'webp-migrator' ) ),
+			'stray_used' => array( __( 'Used files not in the Media Library', 'webp-migrator' ) ),
+			'stray_all'  => array( __( 'All files not in the Media Library', 'webp-migrator' ) ),
+			'removed'    => array( __( 'Images and files in the plugin Trash', 'webp-migrator' ) ),
 		);
 	}
 
@@ -96,7 +114,7 @@ final class Usage_Table extends \WP_List_Table {
 			'cb'      => '<input type="checkbox" />',
 			'thumb'   => '<span class="screen-reader-text">' . esc_html__( 'Preview', 'webp-migrator' ) . '</span>',
 			'file'    => __( 'File', 'webp-migrator' ),
-			'size'    => __( 'Size on disk', 'webp-migrator' ),
+			'size'    => __( 'Size on disk (all sizes)', 'webp-migrator' ),
 			'used_in' => __( 'Used in', 'webp-migrator' ),
 			'status'  => __( 'Status', 'webp-migrator' ),
 		);
@@ -117,7 +135,7 @@ final class Usage_Table extends \WP_List_Table {
 	 * Bulk actions.
 	 */
 	protected function get_bulk_actions() {
-		return self::removable_view() ? array( 'wpmig_remove' => __( 'Move to Trash', 'webp-migrator' ) ) : array();
+		return self::removable_view() ? array( 'wpmig_remove' => __( 'Move to plugin Trash', 'webp-migrator' ) ) : array();
 	}
 
 	/**

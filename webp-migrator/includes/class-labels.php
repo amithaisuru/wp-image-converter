@@ -149,7 +149,7 @@ final class Labels {
 			'db_ids'          => __( 'Find image IDs in the database', 'webp-migrator' ),
 			'code'            => __( 'Scan theme, plugin and CSS files', 'webp-migrator' ),
 			'summarize'       => __( 'Summarize', 'webp-migrator' ),
-			'remove'          => __( 'Move unused images to the Trash', 'webp-migrator' ),
+			'remove'          => __( 'Move unused images to the plugin Trash', 'webp-migrator' ),
 			'restore_removed' => __( 'Restore removed images', 'webp-migrator' ),
 			'done'            => __( 'Done', 'webp-migrator' ),
 		);
@@ -164,9 +164,9 @@ final class Labels {
 	public static function usage_status( string $status ): string {
 		$map = array(
 			'used'    => __( 'Used', 'webp-migrator' ),
-			'weak'    => __( 'Only in drafts, trash or caches', 'webp-migrator' ),
+			'weak'    => __( 'Only in drafts, trashed posts or caches', 'webp-migrator' ),
 			'unused'  => __( 'Unused', 'webp-migrator' ),
-			'removed' => __( 'Moved to the Trash', 'webp-migrator' ),
+			'removed' => __( 'In the plugin Trash', 'webp-migrator' ),
 		);
 		return $map[ $status ] ?? $status;
 	}
@@ -180,7 +180,7 @@ final class Labels {
 		$map = array(
 			'live'     => __( 'Live', 'webp-migrator' ),
 			'draft'    => __( 'Draft or pending', 'webp-migrator' ),
-			'trash'    => __( 'Trash or left-over data', 'webp-migrator' ),
+			'trash'    => __( 'Trashed post or left-over data', 'webp-migrator' ),
 			'revision' => __( 'Revision', 'webp-migrator' ),
 			'inactive' => __( 'Inactive theme or plugin', 'webp-migrator' ),
 			'derived'  => __( 'Cache or index', 'webp-migrator' ),
