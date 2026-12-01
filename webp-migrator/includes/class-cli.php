@@ -301,6 +301,146 @@ final class CLI {
 	}
 
 	/**
+	 * Media usage: finds which images are used on the site and where. Read-only.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <action>
+	 * : What to do.
+	 * ---
+	 * options:
+	 *   - scan
+	 *   - list
+	 *   - where
+	 * ---
+	 *
+	 * [<attachment-id>]
+	 * : Attachment ID (for "where").
+	 *
+	 * [--file=<file-id>]
+	 * : For "where": a file ID from "list", for files that are not in the Media Library.
+	 *
+	 * [--status=<status>]
+	 * : For "list": which images to list.
+	 * ---
+	 * default: unused
+	 * options:
+	 *   - unused
+	 *   - stray
+	 *   - weak
+	 *   - used
+	 *   - all
+	 * ---
+	 *
+	 * [--format=<format>]
+	 * : Output format.
+	 * ---
+	 * default: table
+	 * options:
+	 *   - table
+	 *   - csv
+	 *   - json
+	 *   - yaml
+	 *   - count
+	 * ---
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp webp-migrator usage scan
+	 *     wp webp-migrator usage list --status=unused --format=csv
+	 *     wp webp-migrator usage list --status=stray
+	 *     wp webp-migrator usage where 123
+	 *
+	 * @param array $args       Args.
+	 * @param array $assoc_args Assoc args.
+	 */
+	public function usage( $args, $assoc_args ) {
+		$action = (string) ( $args[0] ?? '' );
+		$format = (string) ( $assoc_args['format'] ?? 'table' );
+		if ( 'scan' === $action ) {
+			$run_id = Runner::start_usage_scan();
+			if ( is_wp_error( $run_id ) ) {
+				WP_CLI::error( $run_id->get_error_message() );
+			}
+			WP_CLI::line( sprintf( 'Media usage scan #%d started.', $run_id ) );
+			$this->run( array(), array() );
+			return;
+		}
+
+		$scan_id = Usage_Store::latest_id();
+		if ( ! $scan_id ) {
+			WP_CLI::error( 'No completed media usage scan. Run "wp webp-migrator usage scan" first.' );
+		}
+
+		if ( 'list' === $action ) {
+			global $wpdb;
+			$status = (string) ( $assoc_args['status'] ?? 'unused' );
+			if ( ! isset( Usage_Store::VIEWS[ $status ] ) ) {
+				WP_CLI::error( 'Unknown status.' );
+			}
+			list( $where, $where_args ) = Usage_Store::view_where( $scan_id, $status );
+			$items = array();
+			$last  = 0;
+			do {
+				$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE {$where} AND id > %d ORDER BY id ASC LIMIT 1000", array_merge( array( Usage_Store::files_table() ), $where_args, array( $last ) ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- constant fragments.
+				foreach ( (array) $rows as $row ) {
+					$last    = (int) $row['id'];
+					$items[] = array(
+						'file_id'       => (int) $row['id'],
+						'file'          => (string) $row['rel'],
+						'attachment_id' => (int) $row['attachment_id'],
+						'status'        => (string) $row['status'],
+						'places'        => (int) $row['ref_count'],
+						'bytes'         => (int) $row['group_bytes'],
+						'files'         => (int) $row['group_files'],
+					);
+				}
+			} while ( $rows );
+			WP_CLI\Utils\format_items( $format, $items, array( 'file_id', 'file', 'attachment_id', 'status', 'places', 'bytes', 'files' ) );
+			return;
+		}
+
+		if ( 'where' === $action ) {
+			$aid = absint( $args[1] ?? 0 );
+			$fid = absint( $assoc_args['file'] ?? 0 );
+			$row = null;
+			if ( ! $aid && $fid ) {
+				$row = Usage_Store::file( $scan_id, $fid );
+				$aid = $row ? (int) $row['attachment_id'] : 0;
+			}
+			if ( $aid ) {
+				$row = Usage_Store::primary_for_attachment( $scan_id, $aid );
+			}
+			if ( ! $row ) {
+				WP_CLI::error( 'Not found in the latest scan. Give an attachment ID, or --file=<file-id> from "usage list".' );
+			}
+			WP_CLI::line( sprintf( '%s: %s', $row['rel'], $row['status'] ) );
+			$groups = Usage_Store::group_by_location( Usage_Store::usages( $scan_id, $aid, $aid ? 0 : (int) $row['id'] ) );
+			$items  = array();
+			foreach ( $groups as $group ) {
+				$where = (string) $group['object_type'];
+				if ( $group['object_id'] ) {
+					$where .= ' #' . $group['object_id'];
+				}
+				if ( '' !== $group['object_ref'] ) {
+					$where .= ' ' . $group['object_ref'];
+				}
+				$items[] = array(
+					'location' => trim( $where ),
+					'field'    => trim( $group['table_name'] . ( '' !== $group['column_name'] ? '.' . $group['column_name'] : '' ) . ( '' !== $group['pk_value'] ? ' #' . $group['pk_value'] : '' ) ),
+					'how'      => implode( ',', array_keys( $group['rules'] ) ),
+					'context'  => $group['context'],
+					'count'    => $group['count'],
+					'detail'   => $group['detail'],
+				);
+			}
+			WP_CLI\Utils\format_items( $format, $items, array( 'location', 'field', 'how', 'context', 'count', 'detail' ) );
+			return;
+		}
+		WP_CLI::error( 'Unknown action. Use scan, list or where.' );
+	}
+
+	/**
 	 * Applies a control action to the active run.
 	 *
 	 * @param string $action Action.

@@ -4,7 +4,7 @@ Tags: webp, images, media library, convert, optimization
 Requires at least: 6.4
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.0.4
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -42,6 +42,23 @@ Runs in small, resumable batches via WP-Cron, via progress requests while the ad
     wp webp-migrator trash [--yes]
     wp webp-migrator finish
     wp webp-migrator rollback <attachment-id>...
+
+= Media usage =
+
+WebP Migrator > Media usage finds out which images are used on the site, and where. The scan only reads; nothing is changed or deleted.
+
+* **Every image file** in uploads is listed: each file of every Media Library image (original, scaled, sizes, edit backups), old sizes that are no longer in the metadata, originals kept after a WebP conversion, and image files that belong to no Media Library image.
+* **Uses by URL** are found in every table with the site prefix (plain, JSON-escaped, URL-encoded), resolved to the exact file.
+* **Uses by ID** are found in featured images, blocks (image, cover, media & text, gallery and media attributes of other blocks), `wp-image-N` classes, gallery and page builder shortcodes, Elementor, site icon and logo, theme settings, image and gallery widgets, ACF image, gallery and file fields (also in ACF blocks), Yoast SEO, Rank Math and WooCommerce galleries, placeholder and category images. More rules can be added with the `wpmig_usage_id_rules` filter.
+* **Theme and plugin files** and CSS files in uploads (page builder caches) are scanned too.
+
+A Media Library image is *used* when any of its files or its ID is used; then all of its sizes count as used. Each image and file is shown as **Used**, **Only in drafts, trash or caches** (drafts, trash, revisions, inactive themes or plugins, caches and indexes) or **Unused**. Open an image to see every place it is used, with edit links. Lists and places can be exported as CSV, and the Media Library list shows a Usage column.
+
+Uses from outside the site (emails, other sites, shared links) and IDs built in custom code cannot be detected, so check unused images before deleting them.
+
+    wp webp-migrator usage scan
+    wp webp-migrator usage list [--status=unused|stray|weak|used|all] [--format=table|csv|json]
+    wp webp-migrator usage where <attachment-id>
 
 = Encoding on your own computer =
 
@@ -87,6 +104,9 @@ Only URLs on this site's host (with and without `www`) or on hosts you add to th
 Tables and settings are removed only if "Delete data on uninstall" is enabled; the trash folder only if "Delete Trash on uninstall" is enabled. Converted images and updated references are never reverted.
 
 == Changelog ==
+
+= 1.1.0 =
+* New: Media usage. Finds which images and image files are used on the site and where (by URL in every table, by ID in featured images, blocks, shortcodes, widgets, theme settings, ACF, SEO plugins and WooCommerce, and in theme, plugin and CSS files), and lists unused images and stray files. Read-only; with CSV export, a Media Library column and WP-CLI commands (`wp webp-migrator usage scan|list|where`).
 
 = 1.0.4 =
 * Fix: images converted by a run that was cancelled before the replacement step were never finished by later runs.

@@ -40,7 +40,7 @@ function wpmig_uninstall_site() {
 		foreach ( \WebPMigrator\Installer::table_keys() as $key ) {
 			$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', $wpdb->prefix . 'wpmig_' . $key ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange
 		}
-		foreach ( array( 'wpmig_settings', 'wpmig_db_version', 'wpmig_lock', 'wpmig_trash_dir' ) as $option ) {
+		foreach ( array( 'wpmig_settings', 'wpmig_db_version', 'wpmig_lock', 'wpmig_trash_dir', 'wpmig_usage_scan' ) as $option ) {
 			delete_option( $option );
 		}
 		delete_transient( 'wpmig_packet_check' );

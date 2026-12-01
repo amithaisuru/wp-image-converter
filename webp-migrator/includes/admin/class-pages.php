@@ -19,6 +19,7 @@ use WebPMigrator\Rollback;
 use WebPMigrator\Runner;
 use WebPMigrator\Settings;
 use WebPMigrator\Trash;
+use WebPMigrator\Usage_Store;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -222,6 +223,10 @@ final class Pages {
 			echo '</form></section>';
 		}
 
+		if ( $run && 'usage' === $run['type'] ) {
+			echo '<div class="notice notice-info inline"><p>' . esc_html__( 'This is a media usage scan.', 'webp-migrator' ) . ' <a href="' . esc_url( Admin::url( 'usage' ) ) . '">' . esc_html__( 'Open Media usage', 'webp-migrator' ) . '</a></p></div>';
+			$run = null;
+		}
 		if ( $run ) {
 			echo '<section class="wpmig-section" aria-labelledby="wpmig-run-title">';
 			/* translators: 1: run ID, 2: run type. */
@@ -629,6 +634,276 @@ final class Pages {
 		echo '<input type="hidden" name="type" value="' . esc_attr( $current ) . '" />';
 		$table->display();
 		echo '</form>';
+		self::close();
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Media usage
+	 * ------------------------------------------------------------------- */
+
+	/**
+	 * Media usage page: scan, summary and lists; or the "where used" view of one image.
+	 */
+	public static function usage(): void {
+		self::guard();
+		$view = isset( $_GET['view'] ) ? sanitize_key( wp_unslash( $_GET['view'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view.
+		if ( 'where' === $view ) {
+			self::usage_where();
+			return;
+		}
+		self::open( __( 'Media usage', 'webp-migrator' ) );
+		echo '<p>' . esc_html__( 'Finds out which images are used on the site and where: by URL in every database table, by ID (featured images, blocks, galleries, logos, widgets, custom fields) and in theme, plugin and CSS files. The scan only reads; nothing is changed or deleted.', 'webp-migrator' ) . '</p>';
+
+		$active = Repository::get_active_run();
+		$latest = Usage_Store::latest();
+		if ( $active && 'usage' === $active['type'] ) {
+			echo '<section class="wpmig-section" aria-labelledby="wpmig-usage-run-title">';
+			/* translators: %d: run ID. */
+			echo '<h2 id="wpmig-usage-run-title">' . esc_html( sprintf( __( 'Scan #%d', 'webp-migrator' ), (int) $active['id'] ) ) . '</h2>';
+			self::run_progress( $active );
+			self::run_controls( $active, false );
+			echo '</section>';
+		} elseif ( $active ) {
+			echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'A migration or rollback is active. Start the media usage scan when it has finished.', 'webp-migrator' ) . ' <a href="' . esc_url( Admin::url( 'migration' ) ) . '">' . esc_html__( 'View the run', 'webp-migrator' ) . '</a></p></div>';
+		} else {
+			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+			self::post_fields( 'wpmig_usage_start', 'wpmig_usage_start' );
+			printf( '<p><button type="submit" class="button button-primary">%s</button></p>', esc_html( $latest ? __( 'Scan again', 'webp-migrator' ) : __( 'Scan media usage', 'webp-migrator' ) ) );
+			echo '</form>';
+		}
+
+		if ( ! $latest ) {
+			if ( ! $active ) {
+				echo '<p>' . esc_html__( 'No scan yet.', 'webp-migrator' ) . '</p>';
+			}
+			self::close();
+			return;
+		}
+		self::usage_summary( $latest );
+
+		$counts = (array) ( $latest['counts'] ?? array() );
+		$n      = static function ( string $group, string $status ) use ( $counts ): int {
+			return (int) ( $counts[ $group ][ $status ]['n'] ?? 0 );
+		};
+		$totals = array(
+			'unused' => $n( 'library', 'unused' ),
+			'stray'  => $n( 'stray', 'unused' ),
+			'weak'   => $n( 'library', 'weak' ) + $n( 'stray', 'weak' ),
+			'used'   => $n( 'library', 'used' ) + $n( 'stray', 'used' ),
+		);
+		$totals['all'] = $totals['unused'] + $totals['stray'] + $totals['weak'] + $totals['used'];
+		$current       = Usage_Table::current_view();
+
+		echo '<nav class="nav-tab-wrapper" aria-label="' . esc_attr__( 'Usage views', 'webp-migrator' ) . '">';
+		foreach ( Usage_Table::views_def() as $key => $def ) {
+			printf(
+				'<a href="%1$s" class="nav-tab%2$s"%3$s>%4$s <span class="count">(%5$s)</span></a>',
+				esc_url( Admin::url( 'usage', array( 'usage' => $key ) ) ),
+				$current === $key ? ' nav-tab-active' : '',
+				$current === $key ? ' aria-current="page"' : '',
+				esc_html( $def[0] ),
+				esc_html( number_format_i18n( $totals[ $key ] ?? 0 ) )
+			);
+		}
+		echo '</nav>';
+
+		$descriptions = array(
+			'unused' => __( 'Media Library images that nothing on the site refers to, by URL or by ID. Check before deleting: uses from outside the site (emails, other sites) and IDs built in custom code cannot be detected.', 'webp-migrator' ),
+			'stray'  => __( 'Image files in uploads that belong to no Media Library image and that nothing refers to. These are the most likely to be left-overs.', 'webp-migrator' ),
+			'weak'   => __( 'Used only in drafts, trash, revisions, inactive themes or plugins, or caches and indexes. They are not visible on the site now.', 'webp-migrator' ),
+			'used'   => __( 'Used on the site. Open an image to see every place it is used.', 'webp-migrator' ),
+			'all'    => '',
+		);
+		if ( '' !== $descriptions[ $current ] ) {
+			echo '<p class="description">' . esc_html( $descriptions[ $current ] ) . '</p>';
+		}
+
+		echo '<div class="wpmig-report-actions">';
+		foreach ( array( 'images' => __( 'Export this list (CSV)', 'webp-migrator' ), 'places' => __( 'Export all places of use (CSV)', 'webp-migrator' ) ) as $what => $label ) {
+			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="wpmig-inline-form">';
+			self::post_fields( 'wpmig_usage_export', 'wpmig_usage_export' );
+			echo '<input type="hidden" name="usage" value="' . esc_attr( $current ) . '" />';
+			echo '<input type="hidden" name="what" value="' . esc_attr( $what ) . '" />';
+			submit_button( $label, 'secondary', 'submit', false );
+			echo '</form>';
+		}
+		echo '</div>';
+
+		$table = new Usage_Table( (int) $latest['id'] );
+		$table->prepare_items();
+		echo '<form method="get" action="' . esc_url( admin_url( 'admin.php' ) ) . '">';
+		echo '<input type="hidden" name="page" value="wpmig-usage" />';
+		echo '<input type="hidden" name="usage" value="' . esc_attr( $current ) . '" />';
+		$table->search_box( __( 'Search file name or ID', 'webp-migrator' ), 'wpmig-usage' );
+		$table->display();
+		echo '</form>';
+		self::close();
+	}
+
+	/**
+	 * Cards and notes of the latest scan.
+	 *
+	 * @param array $latest Scan summary.
+	 */
+	private static function usage_summary( array $latest ): void {
+		$counts  = (array) ( $latest['counts'] ?? array() );
+		$n       = static function ( string $group, string $status, string $field = 'n' ) use ( $counts ): int {
+			return (int) ( $counts[ $group ][ $status ][ $field ] ?? 0 );
+		};
+		$library = $n( 'library', 'used' ) + $n( 'library', 'weak' ) + $n( 'library', 'unused' );
+		$waste   = $n( 'library', 'unused', 'bytes' ) + $n( 'stray', 'unused', 'bytes' );
+		$cards   = array(
+			array( __( 'Images in the Media Library', 'webp-migrator' ), number_format_i18n( $library ) ),
+			array( __( 'Used', 'webp-migrator' ), number_format_i18n( $n( 'library', 'used' ) ) ),
+			array( __( 'Only in drafts, trash or caches', 'webp-migrator' ), number_format_i18n( $n( 'library', 'weak' ) ) ),
+			array( __( 'Unused images', 'webp-migrator' ), number_format_i18n( $n( 'library', 'unused' ) ) ),
+			array( __( 'Unused files not in the Media Library', 'webp-migrator' ), number_format_i18n( $n( 'stray', 'unused' ) ) ),
+			array( __( 'Space taken by unused images and files', 'webp-migrator' ), $waste ? size_format( $waste, 1 ) : '—' ),
+		);
+		echo '<ul class="wpmig-cards">';
+		foreach ( $cards as $card ) {
+			echo '<li class="wpmig-card"><span class="wpmig-card__label">' . esc_html( $card[0] ) . '</span><span class="wpmig-card__value">' . esc_html( $card[1] ) . '</span></li>';
+		}
+		echo '</ul>';
+
+		$notes = array();
+		/* translators: %s: date and time. */
+		$notes[] = sprintf( __( 'Last scan finished %s.', 'webp-migrator' ), get_date_from_gmt( (string) ( $latest['finished_at'] ?? '' ), get_option( 'date_format' ) . ' ' . get_option( 'time_format' ) ) );
+		if ( ! empty( $latest['missing'] ) ) {
+			/* translators: %d: number of files. */
+			$notes[] = sprintf( _n( '%d file listed in the Media Library is missing on disk.', '%d files listed in the Media Library are missing on disk.', (int) $latest['missing'], 'webp-migrator' ), (int) $latest['missing'] );
+		}
+		if ( ! empty( $latest['skipped'] ) ) {
+			/* translators: %d: number of images. */
+			$notes[] = sprintf( _n( '%d image was not checked because its file is not in the uploads folder (for example offloaded to cloud storage).', '%d images were not checked because their files are not in the uploads folder (for example offloaded to cloud storage).', (int) $latest['skipped'], 'webp-migrator' ), (int) $latest['skipped'] );
+		}
+		if ( ! empty( $latest['no_pk'] ) ) {
+			/* translators: %s: table names. */
+			$notes[] = sprintf( __( 'Not scanned (no single-column primary key): %s.', 'webp-migrator' ), implode( ', ', array_map( 'strval', (array) $latest['no_pk'] ) ) );
+		}
+		if ( empty( $latest['code'] ) ) {
+			$notes[] = __( 'Theme and plugin files were not scanned (see Settings).', 'webp-migrator' );
+		}
+		if ( empty( $latest['revisions'] ) ) {
+			$notes[] = __( 'Revisions were not scanned (see Settings).', 'webp-migrator' );
+		}
+		echo '<ul class="wpmig-list">';
+		foreach ( $notes as $note ) {
+			echo '<li>' . esc_html( $note ) . '</li>';
+		}
+		echo '</ul>';
+	}
+
+	/**
+	 * Where one image (or one file outside the Media Library) is used.
+	 */
+	private static function usage_where(): void {
+		$scan_id = Usage_Store::latest_id();
+		$aid     = isset( $_GET['attachment'] ) ? absint( wp_unslash( $_GET['attachment'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view.
+		$fid     = isset( $_GET['file'] ) ? absint( wp_unslash( $_GET['file'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view.
+		self::open( __( 'Where is this image used?', 'webp-migrator' ) );
+		echo '<p><a href="' . esc_url( Admin::url( 'usage' ) ) . '">&larr; ' . esc_html__( 'Back to Media usage', 'webp-migrator' ) . '</a></p>';
+
+		$row = null;
+		if ( $scan_id ) {
+			if ( ! $aid && $fid ) {
+				$row = Usage_Store::file( $scan_id, $fid );
+				$aid = $row ? (int) $row['attachment_id'] : 0;
+			}
+			if ( $aid ) {
+				$row = Usage_Store::primary_for_attachment( $scan_id, $aid );
+			}
+		}
+		if ( ! $row ) {
+			echo '<p>' . esc_html__( 'This image is not in the latest scan. Run a new scan on the Media usage page.', 'webp-migrator' ) . '</p>';
+			self::close();
+			return;
+		}
+
+		echo '<div class="wpmig-usage-head">';
+		if ( $aid ) {
+			echo wp_get_attachment_image( $aid, array( 150, 150 ), false, array( 'alt' => '' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- core-escaped markup.
+		} elseif ( ! empty( $row['on_disk'] ) ) {
+			echo '<img src="' . esc_url( Usage_Table::upload_url( (string) $row['rel'] ) ) . '" width="150" height="150" alt="" class="wpmig-usage__thumb" />';
+		}
+		echo '<div>';
+		echo '<p><strong>' . esc_html( (string) $row['rel'] ) . '</strong></p>';
+		if ( $aid ) {
+			$title = get_the_title( $aid );
+			$edit  = get_edit_post_link( $aid, 'raw' );
+			/* translators: 1: title, 2: attachment ID. */
+			$label = sprintf( __( 'Media Library: %1$s (#%2$d)', 'webp-migrator' ), '' !== $title ? $title : __( '(no title)', 'webp-migrator' ), $aid );
+			echo '<p>' . ( $edit ? '<a href="' . esc_url( $edit ) . '">' . esc_html( $label ) . '</a>' : esc_html( $label ) ) . '</p>';
+			$parent = (int) wp_get_post_parent_id( $aid );
+			if ( $parent && get_post( $parent ) ) {
+				$parent_title = get_the_title( $parent );
+				/* translators: %s: post title. */
+				echo '<p class="description">' . esc_html( sprintf( __( 'Uploaded to: %s. Being attached to a post does not count as a use; only references count.', 'webp-migrator' ), '' !== $parent_title ? $parent_title : '#' . $parent ) ) . '</p>';
+			}
+		} else {
+			echo '<p class="description">' . esc_html__( 'This file belongs to no Media Library image.', 'webp-migrator' ) . '</p>';
+		}
+		$size = (int) $row['group_bytes'];
+		/* translators: 1: status, 2: size. */
+		echo '<p>' . esc_html( sprintf( __( 'Status: %1$s. Size on disk: %2$s.', 'webp-migrator' ), Labels::usage_status( (string) $row['status'] ), $size ? size_format( $size, 1 ) : '—' ) ) . '</p>';
+		echo '</div></div>';
+
+		$rows   = Usage_Store::usages( $scan_id, $aid, $aid ? 0 : (int) $row['id'] );
+		$groups = Usage_Store::group_by_location( $rows );
+		echo '<h2>' . esc_html__( 'Places of use', 'webp-migrator' ) . '</h2>';
+		if ( ! $groups ) {
+			echo '<p>' . esc_html__( 'No uses were found on the site. Uses from outside the site (emails, other sites, shared links) cannot be detected.', 'webp-migrator' ) . '</p>';
+		} else {
+			$file_ids = array();
+			foreach ( $groups as $group ) {
+				$file_ids = array_merge( $file_ids, array_keys( $group['file_ids'] ) );
+			}
+			$rels = Usage_Store::rels( $scan_id, $file_ids );
+			echo '<table class="widefat striped wpmig-usage-where"><thead><tr>';
+			foreach ( array( __( 'Location', 'webp-migrator' ), __( 'How it is used', 'webp-migrator' ), __( 'File', 'webp-migrator' ), __( 'Location status', 'webp-migrator' ), __( 'Count', 'webp-migrator' ) ) as $head ) {
+				echo '<th scope="col">' . esc_html( $head ) . '</th>';
+			}
+			echo '</tr></thead><tbody>';
+			foreach ( $groups as $group ) {
+				$how = array();
+				foreach ( array_keys( $group['rules'] ) as $rule ) {
+					$how[] = Labels::usage_rule( (string) $rule );
+				}
+				$names = array();
+				foreach ( array_keys( $group['file_ids'] ) as $id ) {
+					if ( isset( $rels[ $id ] ) ) {
+						$names[] = wp_basename( $rels[ $id ] );
+					}
+				}
+				echo '<tr>';
+				echo '<td>' . Locations::render( $group ) . ( '' !== $group['detail'] ? '<br><span class="description">' . esc_html( $group['detail'] ) . '</span>' : '' ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in Locations::render().
+				echo '<td>' . esc_html( implode( ', ', $how ) ) . '</td>';
+				echo '<td>' . esc_html( $names ? implode( ', ', $names ) : __( 'The image (by ID)', 'webp-migrator' ) ) . '</td>';
+				echo '<td>' . esc_html( Labels::usage_context( $group['context'] ) ) . '</td>';
+				echo '<td>' . esc_html( number_format_i18n( $group['count'] ) ) . '</td>';
+				echo '</tr>';
+			}
+			echo '</tbody></table>';
+			if ( count( $rows ) >= Usage_Store::WHERE_LIMIT ) {
+				/* translators: %d: number of rows. */
+				echo '<p class="description">' . esc_html( sprintf( __( 'Only the first %d references are shown. Export all places of use as CSV for the full list.', 'webp-migrator' ), Usage_Store::WHERE_LIMIT ) ) . '</p>';
+			}
+		}
+
+		if ( $aid ) {
+			echo '<h2>' . esc_html__( 'Files of this image', 'webp-migrator' ) . '</h2>';
+			echo '<table class="widefat striped"><thead><tr>';
+			foreach ( array( __( 'File', 'webp-migrator' ), __( 'Role', 'webp-migrator' ), __( 'Size', 'webp-migrator' ) ) as $head ) {
+				echo '<th scope="col">' . esc_html( $head ) . '</th>';
+			}
+			echo '</tr></thead><tbody>';
+			foreach ( Usage_Store::attachment_files( $scan_id, $aid ) as $file ) {
+				echo '<tr><td>' . esc_html( (string) $file['rel'] ) . '</td>';
+				echo '<td>' . esc_html( Labels::usage_role( (string) $file['role'], (string) $file['size_name'] ) ) . '</td>';
+				echo '<td>' . esc_html( $file['on_disk'] ? size_format( (int) $file['bytes'], 1 ) : __( 'Missing on disk', 'webp-migrator' ) ) . '</td></tr>';
+			}
+			echo '</tbody></table>';
+		}
 		self::close();
 	}
 

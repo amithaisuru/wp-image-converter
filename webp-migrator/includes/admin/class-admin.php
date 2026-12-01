@@ -76,6 +76,7 @@ final class Admin {
 			'dashboard' => array( self::SLUG, __( 'Dashboard', 'webp-migrator' ), array( Pages::class, 'dashboard' ) ),
 			'migration' => array( self::SLUG . '-migration', __( 'Migration', 'webp-migrator' ), array( Pages::class, 'migration' ) ),
 			'images'    => array( self::SLUG . '-images', __( 'Images', 'webp-migrator' ), array( Pages::class, 'images' ) ),
+			'usage'     => array( self::SLUG . '-usage', __( 'Media usage', 'webp-migrator' ), array( Pages::class, 'usage' ) ),
 			'reports'   => array( self::SLUG . '-reports', __( 'Reports', 'webp-migrator' ), array( Pages::class, 'reports' ) ),
 			'trash'     => array( self::SLUG . '-trash', __( 'Trash', 'webp-migrator' ), array( Pages::class, 'trash' ) ),
 			'settings'  => array( self::SLUG . '-settings', __( 'Settings', 'webp-migrator' ), array( Pages::class, 'settings' ) ),

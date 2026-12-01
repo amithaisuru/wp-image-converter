@@ -15,6 +15,7 @@ use WebPMigrator\Repository;
 use WebPMigrator\Rollback;
 use WebPMigrator\Runner;
 use WebPMigrator\Trash;
+use WebPMigrator\Usage_Store;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -39,6 +40,8 @@ final class Actions {
 			'wpmig_export'         => 'export',
 			'wpmig_retry_review'   => 'retry_review',
 			'wpmig_exclude'        => 'exclude_attachment',
+			'wpmig_usage_start'    => 'usage_start',
+			'wpmig_usage_export'   => 'usage_export',
 		);
 		foreach ( $handlers as $action => $method ) {
 			add_action( 'admin_post_' . $action, array( __CLASS__, $method ) );
@@ -166,6 +169,9 @@ final class Actions {
 			Admin::flash( 'success', __( 'Done.', 'webp-migrator' ) );
 		} else {
 			Admin::flash( 'error', __( 'That action is not possible in the run’s current state.', 'webp-migrator' ) );
+		}
+		if ( 'usage' === $run['type'] ) {
+			self::back( 'usage' );
 		}
 		self::back( 'migration', array( 'run' => $run_id ) );
 	}
@@ -517,6 +523,82 @@ final class Actions {
 				);
 			}
 		} while ( $rows );
+		fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+		exit;
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Media usage
+	 * ------------------------------------------------------------------- */
+
+	/**
+	 * Starts a media usage scan.
+	 */
+	public static function usage_start(): void {
+		self::guard( 'wpmig_usage_start' );
+		$run_id = Runner::start_usage_scan();
+		if ( is_wp_error( $run_id ) ) {
+			Admin::flash( 'error', $run_id->get_error_message() );
+		} else {
+			Admin::flash( 'success', __( 'Media usage scan started. You can leave this page; it continues in the background.', 'webp-migrator' ) );
+		}
+		self::back( 'usage' );
+	}
+
+	/**
+	 * Exports the images of a usage view, or every place of use, as CSV.
+	 */
+	public static function usage_export(): void {
+		global $wpdb;
+		self::guard( 'wpmig_usage_export' );
+		$scan_id = Usage_Store::latest_id();
+		if ( ! $scan_id ) {
+			Admin::flash( 'error', __( 'There is no scan to export yet.', 'webp-migrator' ) );
+			self::back( 'usage' );
+		}
+		$what = self::post_choice( 'what', array( 'images', 'places' ) );
+		$view = self::post_choice( 'usage', array_keys( Usage_Table::views_def() ) );
+		$what = '' !== $what ? $what : 'images';
+		$view = '' !== $view ? $view : 'unused';
+
+		nocache_headers();
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="media-usage-' . ( 'places' === $what ? 'places' : $view ) . '-' . gmdate( 'Ymd-His' ) . '.csv"' );
+		$out  = fopen( 'php://output', 'w' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+		$last = 0;
+		if ( 'places' === $what ) {
+			fputcsv( $out, array( 'attachment_id', 'file', 'how', 'location_status', 'table', 'row', 'column', 'object_type', 'object_id', 'reference', 'detail', 'count' ) );
+			do {
+				$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE scan_id = %d AND id > %d ORDER BY id ASC LIMIT 1000', Usage_Store::usage_table(), $scan_id, $last ), ARRAY_A );
+				$rels = Usage_Store::rels( $scan_id, wp_list_pluck( (array) $rows, 'file_id' ) );
+				foreach ( (array) $rows as $row ) {
+					$last = (int) $row['id'];
+					fputcsv(
+						$out,
+						array_map(
+							array( __CLASS__, 'csv_cell' ),
+							array( $row['attachment_id'], $rels[ (int) $row['file_id'] ] ?? '', $row['rule'], $row['context'], $row['table_name'], $row['pk_value'], $row['column_name'], $row['object_type'], $row['object_id'], $row['object_ref'], $row['detail'], $row['count'] )
+						)
+					);
+				}
+			} while ( $rows );
+		} else {
+			list( $where, $args ) = Usage_Table::where( $scan_id, $view );
+			fputcsv( $out, array( 'file', 'attachment_id', 'status', 'places', 'bytes', 'files' ) );
+			do {
+				$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE {$where} AND id > %d ORDER BY id ASC LIMIT 1000", array_merge( array( Usage_Store::files_table() ), $args, array( $last ) ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- constant fragments.
+				foreach ( (array) $rows as $row ) {
+					$last = (int) $row['id'];
+					fputcsv(
+						$out,
+						array_map(
+							array( __CLASS__, 'csv_cell' ),
+							array( $row['rel'], $row['attachment_id'], $row['status'], $row['ref_count'], $row['group_bytes'], $row['group_files'] )
+						)
+					);
+				}
+			} while ( $rows );
+		}
 		fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 		exit;
 	}

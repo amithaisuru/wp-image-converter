@@ -23,6 +23,7 @@ final class Runner {
 
 	const MIGRATE_STEPS  = array( 'scan', 'convert', 'preview', 'replace', 'caches', 'verify', 'trash' );
 	const ROLLBACK_STEPS = array( 'restore_files', 'reverse_replace', 'caches', 'cleanup' );
+	const USAGE_STEPS    = array( 'inventory', 'db_urls', 'db_ids', 'code', 'summarize' );
 
 	/**
 	 * Lock token held by this request.
@@ -128,6 +129,39 @@ final class Runner {
 	}
 
 	/**
+	 * Starts a media usage scan (read-only).
+	 *
+	 * @return int|WP_Error Run ID.
+	 */
+	public static function start_usage_scan() {
+		if ( Repository::get_active_run() ) {
+			return new WP_Error( 'wpmig_active', __( 'Another run is active. Start the media usage scan when it has finished.', 'webp-migrator' ) );
+		}
+		$run_id = Repository::create_run( 'usage', 'inventory', array(), true, get_current_user_id() );
+		if ( ! $run_id ) {
+			return new WP_Error( 'wpmig_db', __( 'Could not create the run.', 'webp-migrator' ) );
+		}
+		Logger::info( 'run_started', __( 'Media usage scan started.', 'webp-migrator' ), array(), $run_id );
+		self::schedule();
+		return $run_id;
+	}
+
+	/**
+	 * Steps of a run type.
+	 *
+	 * @param string $type migrate|rollback|usage.
+	 */
+	public static function steps_for( string $type ): array {
+		switch ( $type ) {
+			case 'rollback':
+				return self::ROLLBACK_STEPS;
+			case 'usage':
+				return self::USAGE_STEPS;
+		}
+		return self::MIGRATE_STEPS;
+	}
+
+	/**
 	 * Pause.
 	 *
 	 * @param int $run_id Run.
@@ -160,9 +194,14 @@ final class Runner {
 	 * @param int $run_id Run.
 	 */
 	public static function cancel( int $run_id ): bool {
-		$ok = Repository::set_run_status( $run_id, 'cancelled', array( 'running', 'paused', 'awaiting' ) );
+		$run = Repository::get_run( $run_id );
+		$ok  = Repository::set_run_status( $run_id, 'cancelled', array( 'running', 'paused', 'awaiting' ) );
 		if ( $ok ) {
-			Logger::warning( 'run_cancelled', __( 'Run cancelled. Converted images keep working; their originals are still in place.', 'webp-migrator' ), array(), $run_id );
+			if ( $run && 'usage' === $run['type'] ) {
+				Logger::warning( 'run_cancelled', __( 'Media usage scan cancelled. The results of the previous scan are kept.', 'webp-migrator' ), array(), $run_id );
+			} else {
+				Logger::warning( 'run_cancelled', __( 'Run cancelled. Converted images keep working; their originals are still in place.', 'webp-migrator' ), array(), $run_id );
+			}
 		}
 		return $ok;
 	}
@@ -378,6 +417,16 @@ final class Runner {
 				return self::step_db( $id, 'reverse', Reference_Map::reverse_for_items( (array) ( $run['state']['item_ids'] ?? array() ) ), $state, $deadline );
 			case 'cleanup':
 				return self::step_cleanup( $run, $state, $deadline );
+			case 'inventory':
+				return Usage_Scanner::inventory( $id, $state, $deadline );
+			case 'db_urls':
+				return Usage_Scanner::db_urls( $id, $state, $deadline );
+			case 'db_ids':
+				return Usage_Scanner::db_ids( $id, $state, $deadline );
+			case 'code':
+				return Usage_Scanner::code( $id, $state, $deadline, (array) ( $run['state']['inventory']['css'] ?? array() ) );
+			case 'summarize':
+				return Usage_Scanner::summarize( $id, $state, $run['state'] );
 		}
 		return true;
 	}
@@ -389,7 +438,7 @@ final class Runner {
 	 */
 	private static function advance( array &$run ): bool {
 		$id    = (int) $run['id'];
-		$steps = 'rollback' === $run['type'] ? self::ROLLBACK_STEPS : self::MIGRATE_STEPS;
+		$steps = self::steps_for( (string) $run['type'] );
 		$index = array_search( $run['step'], $steps, true );
 
 		if ( 'migrate' === $run['type'] && 'convert' === $run['step'] && 0 === Repository::count_run_items( $id, array( 'converted' ) ) ) {
@@ -957,6 +1006,12 @@ final class Runner {
 					'done'  => isset( $state['results'] ) ? 1 : 0,
 					'total' => 1,
 				);
+			case 'inventory':
+			case 'db_urls':
+			case 'db_ids':
+			case 'code':
+			case 'summarize':
+				return Usage_Scanner::progress( $step, $state );
 			case 'restore_files':
 			case 'cleanup':
 				return array(
@@ -981,7 +1036,7 @@ final class Runner {
 		if ( ! $run ) {
 			return array( 'run' => null );
 		}
-		$steps   = 'rollback' === $run['type'] ? self::ROLLBACK_STEPS : self::MIGRATE_STEPS;
+		$steps   = self::steps_for( (string) $run['type'] );
 		$current = array_search( $run['step'], $steps, true );
 		$list    = array();
 		foreach ( $steps as $i => $step ) {

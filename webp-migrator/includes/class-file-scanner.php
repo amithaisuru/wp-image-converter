@@ -67,7 +67,7 @@ final class File_Scanner {
 	 *
 	 * @param string $abs Root.
 	 */
-	private static function files_of( string $abs ): array {
+	public static function files_of( string $abs ): array {
 		if ( is_file( $abs ) ) {
 			return array( $abs );
 		}

@@ -253,5 +253,97 @@ check( 'vp8x dims', Image_Inspector::webp_dimensions_from_bytes( $vp8x ), array(
 check( 'mime jpeg', Image_Inspector::mime_from_bytes( "\xFF\xD8\xFF\xE0" . str_repeat( "\0", 20 ) ), 'image/jpeg' );
 check( 'mime webp', Image_Inspector::mime_from_bytes( $vp8x ), 'image/webp' );
 
+// --- Media usage: URL matching ---------------------------------------------------------------
+$um    = new Url_Matcher( 'usage', $bases, $allowed );
+$found = $um->find( '<img src="https://example.com/wp-content/uploads/2024/05/photo.webp"><img src="/wp-content/uploads/logo.svg"><img src="https://other.org/wp-content/uploads/2024/05/x.png"><img src="https://cdn.example.net/2024/05/c.avif">' );
+check( 'usage find keys', array_column( $found, 'keys' ), array( array( '2024/05/photo.webp' ), array( 'logo.svg' ), array( '2024/05/x.png' ), array( '2024/05/c.avif' ) ) );
+check( 'usage find allowed', array_column( $found, 'allowed' ), array( true, true, false, true ) );
+check( 'usage find host', array_column( $found, 'host' ), array( 'example.com', '', 'other.org', 'cdn.example.net' ) );
+check( 'usage json escaped', array_column( $um->find( '{"url":"https:\/\/example.com\/wp-content\/uploads\/2024\/05\/a.jpg"}' ), 'keys' ), array( array( '2024/05/a.jpg' ) ) );
+check( 'usage sidecar name', array_column( $um->find( '/wp-content/uploads/2024/05/photo.jpg.webp' ), 'keys' ), array( array( '2024/05/photo.jpg.webp' ) ) );
+check( 'forward ignores webp', ( new Url_Matcher( 'forward', $bases, $allowed ) )->find( '/wp-content/uploads/a.webp' ), array() );
+
+// --- Media usage: IDs in content -------------------------------------------------------------
+$acf_types = static function ( $key ) {
+	return array( 'field_abc' => 'image', 'field_num' => 'number' )[ $key ] ?? '';
+};
+$content   = '<!-- wp:image {"id":12,"sizeSlug":"large"} --><figure><img class="wp-image-12"/></figure><!-- /wp:image -->'
+	. '<!-- wp:gallery {"ids":[13,"14"],"linkTo":"none"} /-->'
+	. '<!-- wp:media-text {"mediaId":15,"mediaType":"image"} --><!-- /wp:media-text -->'
+	. '<!-- wp:kadence/rowlayout {"bgImgID":16,"uniqueID":"_abc123"} /-->'
+	. '<!-- wp:paragraph {"id":99} /-->'
+	. '[gallery ids="17, 18"] [vc_single_image image="19"] [contact-form-7 id="98"]'
+	. '<!-- wp:acf/hero {"name":"acf/hero","data":{"photo":"20","_photo":"field_abc","count":"97","_count":"field_num"}} /-->';
+$hits      = array();
+foreach ( \WebPMigrator\Usage_Rules::content_ids( $content, $acf_types ) as $hit ) {
+	$hits[] = $hit['id'] . ':' . $hit['rule'];
+}
+sort( $hits );
+$expected = array( '12:block', '12:image_class', '13:block', '14:block', '15:block', '16:block', '17:shortcode', '18:shortcode', '19:shortcode', '20:acf' );
+sort( $expected );
+check( 'content ids', $hits, $expected );
+
+// --- Media usage: IDs in meta and options ----------------------------------------------------
+$rule = static function ( string $key ) {
+	foreach ( \WebPMigrator\Usage_Rules::default_rules() as $r ) {
+		if ( $r['key'] === $key ) {
+			return $r;
+		}
+	}
+	return null;
+};
+$ids  = static function ( array $hits ) {
+	$out = array_column( $hits, 'id' );
+	sort( $out );
+	return $out;
+};
+$mods = serialize( array( 'custom_logo' => 21, 'header_image_data' => (object) array( 'attachment_id' => 22, 'url' => 'x' ), 'nav_menu_locations' => array( 'primary' => 5 ) ) );
+check( 'theme mods ids', $ids( \WebPMigrator\Usage_Rules::apply( $rule( 'theme_mods_*' ), $mods ) ), array( 21, 22 ) );
+$gallery = serialize( array( 2 => array( 'ids' => array( 23, '24' ), 'title' => '' ), '_multiwidget' => 1 ) );
+check( 'gallery widget ids', $ids( \WebPMigrator\Usage_Rules::apply( $rule( 'widget_media_gallery' ), $gallery ) ), array( 23, 24 ) );
+check( 'featured image', \WebPMigrator\Usage_Rules::apply( $rule( '_thumbnail_id' ), '42' ), array( array( 'id' => 42, 'rule' => 'featured_image' ) ) );
+check( 'featured image not numeric', \WebPMigrator\Usage_Rules::apply( $rule( '_thumbnail_id' ), 'abc' ), array() );
+$elementor = '[{"settings":{"image":{"url":"https:\/\/example.com\/a.jpg","id":25,"source":"library"},"gallery":[{"id":26,"url":"x"},{"id":"27","url":"y"}],"other":{"id":99}}}]';
+check( 'elementor media objects', $ids( \WebPMigrator\Usage_Rules::apply( $rule( '_elementor_data' ), $elementor ) ), array( 25, 26, 27 ) );
+check( 'product gallery csv', $ids( \WebPMigrator\Usage_Rules::apply( $rule( '_product_image_gallery' ), '30, 31,,32' ) ), array( 30, 31, 32 ) );
+check( 'csv rejects text', \WebPMigrator\Usage_Rules::csv_ids( 'abc' ), array() );
+check( 'acf gallery value', \WebPMigrator\Usage_Rules::acf_value_ids( serialize( array( '33', '34' ) ) ), array( 33, 34 ) );
+check( 'acf image value', \WebPMigrator\Usage_Rules::acf_value_ids( '35' ), array( 35 ) );
+check( 'acf field type', \WebPMigrator\Usage_Rules::acf_field_type( serialize( array( 'type' => 'gallery', 'name' => 'x' ) ) ), 'gallery' );
+check( 'rule prefix match', \WebPMigrator\Usage_Rules::key_matches( 'theme_mods_*', 'theme_mods_astra' ), true );
+
+// --- Media usage: variants and contexts -------------------------------------------------------
+check( 'variant size', \WebPMigrator\Usage_Rules::variant_keys( '2024/05/photo-300x200.jpg' ), array( '2024/05/photo.jpg' ) );
+check( 'variant scaled size', \WebPMigrator\Usage_Rules::variant_keys( '2024/05/photo-scaled-1024x768.jpg' ), array( '2024/05/photo-scaled.jpg', '2024/05/photo.jpg' ) );
+check( 'variant edited', \WebPMigrator\Usage_Rules::variant_keys( '2024/05/photo-e1700000000000-300x200.png' ), array( '2024/05/photo-e1700000000000.png', '2024/05/photo.png' ) );
+check( 'variant sidecar', \WebPMigrator\Usage_Rules::variant_keys( 'a/photo.jpg.webp' ), array( 'a/photo.jpg' ) );
+check( 'variant none', \WebPMigrator\Usage_Rules::variant_keys( 'photo.jpg' ), array() );
+check( 'context revision', \WebPMigrator\Usage_Rules::post_context( 'revision', 'inherit' ), 'revision' );
+check( 'context draft', \WebPMigrator\Usage_Rules::post_context( 'post', 'draft' ), 'draft' );
+check( 'context private is live', \WebPMigrator\Usage_Rules::post_context( 'post', 'private' ), 'live' );
+check( 'context trash', \WebPMigrator\Usage_Rules::post_context( 'page', 'trash' ), 'trash' );
+check( 'context inactive theme', \WebPMigrator\Usage_Rules::option_context( 'theme_mods_old', array( 'astra' ) ), 'inactive' );
+check( 'context active theme', \WebPMigrator\Usage_Rules::option_context( 'theme_mods_astra', array( 'astra' ) ), 'live' );
+check( 'context transient', \WebPMigrator\Usage_Rules::option_context( '_transient_x', array() ), 'derived' );
+check( 'context spam comment', \WebPMigrator\Usage_Rules::comment_context( 'spam' ), 'trash' );
+check( 'derived meta prefix', \WebPMigrator\Usage_Rules::is_derived_meta( '_oembed_abc' ), true );
+
+// --- Media usage: map with variant fallback ---------------------------------------------------
+$umap  = new \WebPMigrator\Usage_Map( 1 );
+$cache = ( new ReflectionClass( \WebPMigrator\Usage_Map::class ) )->getProperty( 'cache' );
+$cache->setAccessible( true );
+$cache->setValue(
+	$umap,
+	array(
+		'2024/05/photo.jpg'          => array( array( 'file_id' => 5, 'attachment_id' => 100, 'variant' => false ) ),
+		'2024/05/stray.jpg'          => array( array( 'file_id' => 6, 'attachment_id' => 0, 'variant' => false ) ),
+		'2024/05/photo-1024x768.jpg' => array(),
+		'2024/05/stray-150x150.jpg'  => array(),
+	)
+);
+check( 'map exact', $umap->resolve( '2024/05/photo.jpg' ), array( array( 'file_id' => 5, 'attachment_id' => 100, 'variant' => false ) ) );
+check( 'map variant', $umap->resolve( '2024/05/photo-1024x768.jpg' ), array( array( 'file_id' => 5, 'attachment_id' => 100, 'variant' => true ) ) );
+check( 'map no variant of stray file', $umap->resolve( '2024/05/stray-150x150.jpg' ), array() );
+
 echo "\n$count checks, $fails failed\n";
 exit( $fails ? 1 : 0 );

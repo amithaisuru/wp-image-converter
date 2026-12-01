@@ -115,6 +115,15 @@ X wp webp-migrator start --auto --yes
 X wp webp-migrator run
 X wp eval-file /tests/extra.php precoded-after "$LJPG" "$LPNG" "$JPG" | tee /tmp/wpmig-precoded-after.txt
 
+echo "== media usage"
+X wp webp-migrator finish || true
+X wp eval-file /tests/usage.php setup $IDS
+X wp webp-migrator usage scan
+X wp webp-migrator usage list --status=stray
+X wp webp-migrator usage where "$JPG"
+X wp eval-file /tests/usage.php verify $IDS "$LJPG" | tee /tmp/wpmig-usage.txt
+X wp eval-file /tests/admin-smoke.php | tee /tmp/wpmig-admin-usage.txt
+
 echo "== PHP notices/warnings from the plugin"
 X sh -c 'test -f wp-content/debug.log && grep -i "webp-migrator" wp-content/debug.log || echo "(none)"'
 

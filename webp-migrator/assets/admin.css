@@ -226,6 +226,40 @@
 	color: #996800;
 }
 
+.wpmig .wpmig-usage__thumb {
+	object-fit: cover;
+	background: #f0f0f1;
+}
+
+.wpmig .column-thumb {
+	width: 72px;
+}
+
+.wpmig .wpmig-usage-status.is-used {
+	color: #00a32a;
+}
+
+.wpmig .wpmig-usage-status.is-weak {
+	color: #996800;
+}
+
+.wpmig .wpmig-usage-status.is-unused {
+	color: #b32d2e;
+	font-weight: 600;
+}
+
+.wpmig .wpmig-usage-head {
+	display: flex;
+	gap: 16px;
+	align-items: flex-start;
+	margin: 12px 0 20px;
+}
+
+.wpmig .wpmig-usage-head img {
+	max-width: 150px;
+	height: auto;
+}
+
 @media screen and (max-width: 782px) {
 	.wpmig .wpmig-step {
 		grid-template-columns: 1fr 1fr;
