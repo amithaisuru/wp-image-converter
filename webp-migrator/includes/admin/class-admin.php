@@ -76,6 +76,7 @@ final class Admin {
 			'dashboard' => array( self::SLUG, __( 'Dashboard', 'webp-migrator' ), array( Pages::class, 'dashboard' ) ),
 			'migration' => array( self::SLUG . '-migration', __( 'Migration', 'webp-migrator' ), array( Pages::class, 'migration' ) ),
 			'images'    => array( self::SLUG . '-images', __( 'Images', 'webp-migrator' ), array( Pages::class, 'images' ) ),
+			'usage'     => array( self::SLUG . '-usage', __( 'Media usage', 'webp-migrator' ), array( Pages::class, 'usage' ) ),
 			'reports'   => array( self::SLUG . '-reports', __( 'Reports', 'webp-migrator' ), array( Pages::class, 'reports' ) ),
 			'trash'     => array( self::SLUG . '-trash', __( 'Trash', 'webp-migrator' ), array( Pages::class, 'trash' ) ),
 			'settings'  => array( self::SLUG . '-settings', __( 'Settings', 'webp-migrator' ), array( Pages::class, 'settings' ) ),
@@ -89,6 +90,9 @@ final class Admin {
 		}
 		if ( isset( self::$hooks['images'] ) ) {
 			add_action( 'load-' . self::$hooks['images'], array( Actions::class, 'load_images' ) );
+		}
+		if ( isset( self::$hooks['usage'] ) ) {
+			add_action( 'load-' . self::$hooks['usage'], array( Actions::class, 'load_usage' ) );
 		}
 		if ( isset( self::$hooks['reports'] ) ) {
 			add_action( 'load-' . self::$hooks['reports'], array( Actions::class, 'load_reports' ) );
@@ -115,6 +119,17 @@ final class Admin {
 	}
 
 	/**
+	 * Asset version: plugin version plus the file's modification time, so a changed file
+	 * always gets a new URL and no browser or cache keeps serving the old one.
+	 *
+	 * @param string $file File name in assets/.
+	 */
+	private static function asset_version( string $file ): string {
+		$mtime = @filemtime( WPMIG_DIR . 'assets/' . $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a missing file just keeps the plugin version.
+		return WPMIG_VERSION . ( $mtime ? '.' . $mtime : '' );
+	}
+
+	/**
 	 * Enqueues assets on plugin pages only.
 	 *
 	 * @param string $hook Hook suffix.
@@ -123,8 +138,8 @@ final class Admin {
 		if ( ! in_array( $hook, self::$hooks, true ) ) {
 			return;
 		}
-		wp_enqueue_style( 'wpmig-admin', WPMIG_URL . 'assets/admin.css', array(), WPMIG_VERSION );
-		wp_enqueue_script( 'wpmig-admin', WPMIG_URL . 'assets/admin.js', array(), WPMIG_VERSION, true );
+		wp_enqueue_style( 'wpmig-admin', WPMIG_URL . 'assets/admin.css', array(), self::asset_version( 'admin.css' ) );
+		wp_enqueue_script( 'wpmig-admin', WPMIG_URL . 'assets/admin.js', array(), self::asset_version( 'admin.js' ), true );
 		wp_localize_script(
 			'wpmig-admin',
 			'wpmigAdmin',
@@ -182,7 +197,7 @@ final class Admin {
 					esc_html(
 						sprintf(
 							/* translators: 1: number of files, 2: date. */
-							_n( 'WebP Migrator will permanently delete %1$d original image file from its Trash on %2$s.', 'WebP Migrator will permanently delete %1$d original image files from its Trash on %2$s.', $files, 'webp-migrator' ),
+							_n( 'WebP Migrator will permanently delete %1$d file from its plugin Trash on %2$s.', 'WebP Migrator will permanently delete %1$d files from its plugin Trash on %2$s.', $files, 'webp-migrator' ),
 							$files,
 							wp_date( get_option( 'date_format' ), (int) $first )
 						)

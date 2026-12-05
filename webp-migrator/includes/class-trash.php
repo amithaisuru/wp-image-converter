@@ -88,7 +88,8 @@ final class Trash {
 	}
 
 	/**
-	 * Groups of trashed files by run.
+	 * Groups of trashed files by run: migration originals (kind "migration") and unused
+	 * images removed from the Media usage page (kind "removed").
 	 */
 	public static function groups(): array {
 		global $wpdb;
@@ -105,9 +106,11 @@ final class Trash {
 			$trashed       = strtotime( (string) $row['trashed_at'] . ' UTC' );
 			$row['purge']  = ( $days > 0 && $trashed ) ? $trashed + $days * DAY_IN_SECONDS : 0;
 			$row['run_id'] = (int) $row['run_id'];
+			$row['kind']   = 'migration';
+			$row['stray']  = 0;
 			$out[]         = $row;
 		}
-		return $out;
+		return array_merge( $out, Usage_Cleanup::groups() );
 	}
 
 	/**
@@ -115,7 +118,7 @@ final class Trash {
 	 */
 	public static function size(): int {
 		global $wpdb;
-		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT SUM(old_bytes) FROM %i WHERE status = 'trashed'", Repository::table( 'files' ) ) );
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT SUM(old_bytes) FROM %i WHERE status = 'trashed'", Repository::table( 'files' ) ) ) + Usage_Cleanup::size();
 	}
 
 	/**
@@ -139,7 +142,11 @@ final class Trash {
 	 */
 	public static function delete( ?int $run_id ): int {
 		global $wpdb;
-		$table = Repository::table( 'files' );
+		if ( null !== $run_id && Usage_Cleanup::is_group( $run_id ) ) {
+			return Usage_Cleanup::delete( $run_id );
+		}
+		$removed = null === $run_id ? Usage_Cleanup::delete( null ) : 0;
+		$table   = Repository::table( 'files' );
 		if ( null === $run_id ) {
 			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, item_id, trash_rel FROM %i WHERE status = 'trashed'", $table ), ARRAY_A );
 		} else {
@@ -176,7 +183,7 @@ final class Trash {
 				(int) $run_id
 			);
 		}
-		return $count;
+		return $count + $removed;
 	}
 
 	/**

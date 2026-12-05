@@ -115,6 +115,27 @@ X wp webp-migrator start --auto --yes
 X wp webp-migrator run
 X wp eval-file /tests/extra.php precoded-after "$LJPG" "$LPNG" "$JPG" | tee /tmp/wpmig-precoded-after.txt
 
+echo "== media usage"
+X wp webp-migrator finish || true
+X wp eval-file /tests/usage.php setup $IDS
+X wp webp-migrator usage scan
+X wp webp-migrator usage list --status=stray
+X wp webp-migrator usage where "$JPG"
+X wp eval-file /tests/usage.php verify $IDS "$LJPG" | tee /tmp/wpmig-usage.txt
+X wp eval-file /tests/admin-smoke.php | tee /tmp/wpmig-admin-usage.txt
+
+echo "== remove unused images, then restore them"
+X wp eval-file /tests/usage.php prepare-remove $IDS
+X wp webp-migrator usage remove --status=unused --yes
+X wp eval '$u = wp_upload_dir(); echo file_exists( $u["basedir"] . "/2020/01/stray.jpg" ) ? "ok:   stray file kept when only Media Library images were removed\n" : "FAIL: stray file was removed together with Media Library images\n";' | tee /tmp/wpmig-keep-stray.txt
+X wp webp-migrator usage remove --status=stray --yes
+X wp eval-file /tests/usage.php removed $IDS | tee /tmp/wpmig-removed.txt
+X wp eval-file /tests/admin-smoke.php | tee /tmp/wpmig-admin-removed.txt
+for R in $(X cat /tmp/wpmig-removal-runs); do X wp webp-migrator usage restore "$R"; done
+X wp eval-file /tests/usage.php restored $IDS | tee /tmp/wpmig-restored.txt
+X wp eval-file /tests/usage.php edit-post $IDS
+if X wp webp-migrator usage remove --status=stray --yes; then echo "FAIL: removal allowed after a post was edited"; else echo "ok:   removal blocked after a post was edited"; fi | tee /tmp/wpmig-stale.txt
+
 echo "== PHP notices/warnings from the plugin"
 X sh -c 'test -f wp-content/debug.log && grep -i "webp-migrator" wp-content/debug.log || echo "(none)"'
 

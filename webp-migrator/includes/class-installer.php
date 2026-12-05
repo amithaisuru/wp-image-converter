@@ -88,7 +88,7 @@ final class Installer {
 	 * Plugin table names (without prefix).
 	 */
 	public static function table_keys(): array {
-		return array( 'runs', 'items', 'files', 'changes', 'findings', 'log' );
+		return array( 'runs', 'items', 'files', 'changes', 'findings', 'log', 'media_files', 'usage', 'removed' );
 	}
 
 	/**
@@ -104,6 +104,9 @@ final class Installer {
 		$changes = Repository::table( 'changes' );
 		$finds   = Repository::table( 'findings' );
 		$log     = Repository::table( 'log' );
+		$media   = Repository::table( 'media_files' );
+		$usage   = Repository::table( 'usage' );
+		$removed = Repository::table( 'removed' );
 
 		$sql = array();
 
@@ -225,6 +228,71 @@ final class Installer {
   KEY run_id (run_id),
   KEY level (level),
   KEY created_at (created_at)
+) {$charset};";
+
+		// Media usage scan: every image file in uploads (one scan at a time is kept).
+		$sql[] = "CREATE TABLE {$media} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  scan_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  attachment_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  rel varchar(1024) NOT NULL DEFAULT '',
+  rel_hash char(64) NOT NULL DEFAULT '',
+  rel_hash_ci char(64) NOT NULL DEFAULT '',
+  role varchar(20) NOT NULL DEFAULT '',
+  size_name varchar(64) NOT NULL DEFAULT '',
+  bytes bigint(20) unsigned NOT NULL DEFAULT 0,
+  on_disk tinyint(1) NOT NULL DEFAULT 0,
+  is_primary tinyint(1) NOT NULL DEFAULT 0,
+  status varchar(10) NOT NULL DEFAULT 'unused',
+  ref_count int(10) unsigned NOT NULL DEFAULT 0,
+  group_bytes bigint(20) unsigned NOT NULL DEFAULT 0,
+  group_files int(10) unsigned NOT NULL DEFAULT 0,
+  PRIMARY KEY  (id),
+  KEY scan_hash (scan_id,rel_hash),
+  KEY scan_hash_ci (scan_id,rel_hash_ci),
+  KEY scan_attachment (scan_id,attachment_id),
+  KEY scan_primary (scan_id,is_primary,status)
+) {$charset};";
+
+		// Media usage scan: one row per place a file or attachment is used.
+		$sql[] = "CREATE TABLE {$usage} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  scan_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  attachment_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  file_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  via varchar(10) NOT NULL DEFAULT '',
+  rule varchar(64) NOT NULL DEFAULT '',
+  context varchar(20) NOT NULL DEFAULT 'live',
+  table_name varchar(64) NOT NULL DEFAULT '',
+  pk_value varchar(191) NOT NULL DEFAULT '',
+  column_name varchar(64) NOT NULL DEFAULT '',
+  object_type varchar(20) NOT NULL DEFAULT '',
+  object_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  object_ref varchar(1024) NOT NULL DEFAULT '',
+  detail varchar(255) NOT NULL DEFAULT '',
+  count int(10) unsigned NOT NULL DEFAULT 0,
+  PRIMARY KEY  (id),
+  KEY scan_attachment (scan_id,attachment_id),
+  KEY scan_file (scan_id,file_id)
+) {$charset};";
+
+		// Unused images and files moved to the Trash by a removal run (snapshots of attachments on "record" rows).
+		$sql[] = "CREATE TABLE {$removed} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  run_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  attachment_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  role varchar(20) NOT NULL DEFAULT '',
+  rel varchar(1024) NOT NULL DEFAULT '',
+  trash_rel varchar(1100) NOT NULL DEFAULT '',
+  bytes bigint(20) unsigned NOT NULL DEFAULT 0,
+  snapshot longtext NULL,
+  status varchar(20) NOT NULL DEFAULT '',
+  trashed_at datetime NULL,
+  updated_at datetime NULL,
+  PRIMARY KEY  (id),
+  KEY run_status (run_id,status),
+  KEY attachment_id (attachment_id),
+  KEY status (status)
 ) {$charset};";
 
 		foreach ( $sql as $statement ) {

@@ -226,8 +226,146 @@
 	color: #996800;
 }
 
+.wpmig .wpmig-usage__thumb {
+	object-fit: cover;
+	background: #f0f0f1;
+}
+
+.wpmig .column-thumb {
+	width: 72px;
+}
+
+.wpmig .wpmig-usage-status.is-used {
+	color: #00a32a;
+}
+
+.wpmig .wpmig-usage-status.is-weak {
+	color: #996800;
+}
+
+.wpmig .wpmig-usage-status.is-unused {
+	color: #b32d2e;
+	font-weight: 600;
+}
+
+.wpmig .wpmig-usage-head {
+	display: flex;
+	gap: 16px;
+	align-items: flex-start;
+	margin: 12px 0 20px;
+}
+
+.wpmig .wpmig-usage-head img {
+	max-width: 150px;
+	height: auto;
+}
+
 @media screen and (max-width: 782px) {
 	.wpmig .wpmig-step {
 		grid-template-columns: 1fr 1fr;
 	}
+}
+
+/* Media usage: summary table and "Remove unused" card side by side. Both use WordPress
+   admin markup (widefat table, card), so they also read correctly without these rules. */
+.wpmig .wpmig-usage-top {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: 16px 24px;
+	margin: 16px 0 4px;
+}
+
+.wpmig .wpmig-usage-summary {
+	flex: 1 1 460px;
+	min-width: 0;
+	max-width: 640px;
+}
+
+.wpmig .wpmig-usage-matrix th,
+.wpmig .wpmig-usage-matrix td {
+	padding: 9px 12px;
+	vertical-align: top;
+}
+
+.wpmig .wpmig-usage-matrix thead th {
+	font-weight: 600;
+}
+
+.wpmig .wpmig-usage-matrix .num {
+	width: 9em;
+	text-align: right;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+
+.wpmig .wpmig-usage-matrix tbody th {
+	font-weight: 400;
+}
+
+.wpmig .wpmig-usage-matrix tbody .is-total th,
+.wpmig .wpmig-usage-matrix tbody .is-total td {
+	font-size: 15px;
+	font-weight: 600;
+	border-bottom: 2px solid #c3c4c7;
+}
+
+.wpmig .wpmig-usage-matrix tbody .is-unused td a {
+	color: #b32d2e;
+	font-weight: 600;
+}
+
+.wpmig .wpmig-usage-matrix td.is-current {
+	background: #f0f6fc;
+	box-shadow: inset 0 -2px 0 #2271b1;
+}
+
+.wpmig .wpmig-dot {
+	display: inline-block;
+	width: 9px;
+	height: 9px;
+	margin-right: 8px;
+	border-radius: 50%;
+}
+
+.wpmig .wpmig-dot.is-total {
+	visibility: hidden;
+}
+
+.wpmig .wpmig-dot.is-used {
+	background: #00a32a;
+}
+
+.wpmig .wpmig-dot.is-weak {
+	background: #dba617;
+}
+
+.wpmig .wpmig-dot.is-unused {
+	background: #d63638;
+}
+
+.wpmig .wpmig-remove-panel.card {
+	flex: 0 1 420px;
+	margin-top: 0;
+}
+
+.wpmig .wpmig-remove-panel__option {
+	margin: 12px 0;
+}
+
+.wpmig .wpmig-remove-panel__option .description {
+	display: inline-block;
+	margin: 2px 0 0 24px;
+}
+
+.wpmig .wpmig-remove-summary .notice {
+	margin: 0 0 8px;
+}
+
+.wpmig .wpmig-usage-removed {
+	margin: 0 0 8px;
+}
+
+.wpmig .wpmig-usage-list-title {
+	margin: 24px 0 4px;
 }

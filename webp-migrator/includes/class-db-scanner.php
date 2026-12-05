@@ -167,6 +167,7 @@ final class DB_Scanner {
 					'pk'    => $pk,
 					'cols'  => $text,
 					'ctx'   => $ctx,
+					'names' => $names,
 				);
 			}
 		}
@@ -398,7 +399,7 @@ final class DB_Scanner {
 	 * @param array  $row    Row.
 	 * @param string $column Column.
 	 */
-	private function location( array $spec, array $row, string $column ): array {
+	public static function location( array $spec, array $row, string $column ): array {
 		$loc = array(
 			'table_name'  => $spec['table'],
 			'pk_value'    => (string) $row[ $spec['pk'] ],
@@ -484,16 +485,16 @@ final class DB_Scanner {
 			case 'preview':
 				$loc = null;
 				foreach ( $report['foreign'] as $host => $n ) {
-					$loc = $loc ?? $this->location( $spec, $row, $column );
+					$loc = $loc ?? self::location( $spec, $row, $column );
 					Repository::add_finding( $this->run_id, 'foreign_host', array_merge( $loc, array( 'detail' => (string) $host, 'count' => (int) $n ) ) );
 				}
 				$issues = Value_Rewriter::unchangeable_issues( $report );
 				if ( $issues ) {
-					$loc = $loc ?? $this->location( $spec, $row, $column );
+					$loc = $loc ?? self::location( $spec, $row, $column );
 					Repository::add_finding( $this->run_id, 'unchangeable', array_merge( $loc, array( 'detail' => implode( ',', $issues ), 'count' => (int) $report['blocked'] ) ) );
 				}
 				if ( $report['encoded'] ) {
-					$loc = $loc ?? $this->location( $spec, $row, $column );
+					$loc = $loc ?? self::location( $spec, $row, $column );
 					Repository::add_finding( $this->run_id, 'encoded', array_merge( $loc, array( 'detail' => 'base64' ) ) );
 				}
 				break;
@@ -504,7 +505,7 @@ final class DB_Scanner {
 					$per[ $aid ] = ( $per[ $aid ] ?? 0 ) + $n;
 				}
 				if ( $per ) {
-					$loc = $this->location( $spec, $row, $column );
+					$loc = self::location( $spec, $row, $column );
 					foreach ( $per as $aid => $n ) {
 						Repository::add_finding( $this->run_id, 'remaining_ref', array_merge( $loc, array( 'attachment_id' => (int) $aid, 'count' => (int) $n ) ) );
 					}
@@ -554,7 +555,7 @@ final class DB_Scanner {
 				Repository::add_finding(
 					$this->run_id,
 					'conflict',
-					array_merge( $this->location( $spec, $row, $column ), array( 'detail' => 'error' === $ok ? 'write_failed' : 'changed_concurrently' ) )
+					array_merge( self::location( $spec, $row, $column ), array( 'detail' => 'error' === $ok ? 'write_failed' : 'changed_concurrently' ) )
 				);
 				Logger::warning(
 					'write_conflict',

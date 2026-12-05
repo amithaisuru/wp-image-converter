@@ -144,9 +144,103 @@ final class Labels {
 			'restore_files'   => __( 'Restore originals', 'webp-migrator' ),
 			'reverse_replace' => __( 'Restore references', 'webp-migrator' ),
 			'cleanup'         => __( 'Remove WebP files', 'webp-migrator' ),
+			'inventory'       => __( 'Find image files', 'webp-migrator' ),
+			'db_urls'         => __( 'Find image URLs in the database', 'webp-migrator' ),
+			'db_ids'          => __( 'Find image IDs in the database', 'webp-migrator' ),
+			'code'            => __( 'Scan theme, plugin and CSS files', 'webp-migrator' ),
+			'summarize'       => __( 'Summarize', 'webp-migrator' ),
+			'remove'          => __( 'Move unused images to the plugin Trash', 'webp-migrator' ),
+			'restore_removed' => __( 'Restore removed images', 'webp-migrator' ),
 			'done'            => __( 'Done', 'webp-migrator' ),
 		);
 		return $map[ $step ] ?? $step;
+	}
+
+	/**
+	 * Media usage status label.
+	 *
+	 * @param string $status used|weak|unused.
+	 */
+	public static function usage_status( string $status ): string {
+		$map = array(
+			'used'    => __( 'Used', 'webp-migrator' ),
+			'weak'    => __( 'Only in drafts, trashed posts or caches', 'webp-migrator' ),
+			'unused'  => __( 'Unused', 'webp-migrator' ),
+			'removed' => __( 'In the plugin Trash', 'webp-migrator' ),
+		);
+		return $map[ $status ] ?? $status;
+	}
+
+	/**
+	 * Media usage context label.
+	 *
+	 * @param string $context Code.
+	 */
+	public static function usage_context( string $context ): string {
+		$map = array(
+			'live'     => __( 'Live', 'webp-migrator' ),
+			'draft'    => __( 'Draft or pending', 'webp-migrator' ),
+			'trash'    => __( 'Trashed post or left-over data', 'webp-migrator' ),
+			'revision' => __( 'Revision', 'webp-migrator' ),
+			'inactive' => __( 'Inactive theme or plugin', 'webp-migrator' ),
+			'derived'  => __( 'Cache or index', 'webp-migrator' ),
+		);
+		return $map[ $context ] ?? $context;
+	}
+
+	/**
+	 * How a use was found.
+	 *
+	 * @param string $rule Code.
+	 */
+	public static function usage_rule( string $rule ): string {
+		$map = array(
+			'url'               => __( 'URL', 'webp-migrator' ),
+			'url_variant'       => __( 'URL of another size or edit', 'webp-migrator' ),
+			'featured_image'    => __( 'Featured image', 'webp-migrator' ),
+			'product_gallery'   => __( 'Product gallery', 'webp-migrator' ),
+			'elementor'         => __( 'Elementor', 'webp-migrator' ),
+			'seo_image'         => __( 'SEO / social image', 'webp-migrator' ),
+			'term_image'        => __( 'Category / term image', 'webp-migrator' ),
+			'avatar'            => __( 'Avatar', 'webp-migrator' ),
+			'site_icon'         => __( 'Site icon', 'webp-migrator' ),
+			'site_logo'         => __( 'Site logo', 'webp-migrator' ),
+			'placeholder_image' => __( 'WooCommerce placeholder', 'webp-migrator' ),
+			'theme_mod'         => __( 'Theme setting (logo, header)', 'webp-migrator' ),
+			'widget'            => __( 'Widget', 'webp-migrator' ),
+			'image_class'       => __( 'Image in content (wp-image-ID)', 'webp-migrator' ),
+			'block'             => __( 'Block', 'webp-migrator' ),
+			'shortcode'         => __( 'Shortcode', 'webp-migrator' ),
+			'acf'               => __( 'Custom field (ACF)', 'webp-migrator' ),
+		);
+		return $map[ $rule ] ?? $rule;
+	}
+
+	/**
+	 * Role of a file in the usage inventory.
+	 *
+	 * @param string $role Code.
+	 * @param string $size Size name.
+	 */
+	public static function usage_role( string $role, string $size = '' ): string {
+		switch ( $role ) {
+			case 'main':
+				return __( 'Main file', 'webp-migrator' );
+			case 'original':
+				return __( 'Original before scaling', 'webp-migrator' );
+			case 'size':
+				/* translators: %s: image size name. */
+				return sprintf( __( 'Size: %s', 'webp-migrator' ), $size );
+			case 'backup':
+				return __( 'Backup of an edited image', 'webp-migrator' );
+			case 'extra_size':
+				return __( 'Old size or edit (not in the metadata)', 'webp-migrator' );
+			case 'webp_original':
+				return __( 'Original kept after WebP conversion', 'webp-migrator' );
+			case 'unregistered':
+				return __( 'Not in the Media Library', 'webp-migrator' );
+		}
+		return $role;
 	}
 
 	/**

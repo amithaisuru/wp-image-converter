@@ -11,6 +11,7 @@ use WebPMigrator\Installer;
 use WebPMigrator\Labels;
 use WebPMigrator\Repository;
 use WebPMigrator\Rollback;
+use WebPMigrator\Usage_Store;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -25,6 +26,13 @@ final class Media_Integration {
 	 * @var array|null
 	 */
 	private static $items = null;
+
+	/**
+	 * Usage statuses preloaded for the current list page.
+	 *
+	 * @var array|null
+	 */
+	private static $usage = null;
 
 	/**
 	 * Hooks.
@@ -42,6 +50,9 @@ final class Media_Integration {
 	 */
 	public static function columns( $columns ) {
 		$columns['wpmig_format'] = __( 'Format', 'webp-migrator' );
+		if ( current_user_can( Installer::CAPABILITY ) && Usage_Store::latest_id() ) {
+			$columns['wpmig_usage'] = __( 'Usage', 'webp-migrator' );
+		}
 		return $columns;
 	}
 
@@ -74,6 +85,10 @@ final class Media_Integration {
 	 * @param int    $aid    Attachment.
 	 */
 	public static function column( $column, $aid ): void {
+		if ( 'wpmig_usage' === $column ) {
+			self::usage_column( (int) $aid );
+			return;
+		}
 		if ( 'wpmig_format' !== $column ) {
 			return;
 		}
@@ -83,6 +98,55 @@ final class Media_Integration {
 		$item = self::item( (int) $aid );
 		if ( $item ) {
 			echo '<br><span class="description">' . esc_html( Labels::status( (string) $item['status'] ) ) . '</span>';
+		}
+	}
+
+	/**
+	 * Usage status of an attachment, loading the whole list page at once.
+	 *
+	 * @param int $aid Attachment.
+	 */
+	private static function usage_of( int $aid ): ?array {
+		global $wp_query;
+		$scan_id = Usage_Store::latest_id();
+		if ( null === self::$usage ) {
+			$ids = array();
+			if ( isset( $wp_query->posts ) && is_array( $wp_query->posts ) ) {
+				foreach ( $wp_query->posts as $post ) {
+					$ids[] = (int) ( is_object( $post ) ? $post->ID : $post );
+				}
+			}
+			self::$usage = Usage_Store::attachment_statuses( $scan_id, $ids );
+		}
+		if ( ! array_key_exists( $aid, self::$usage ) ) {
+			$one                 = Usage_Store::attachment_statuses( $scan_id, array( $aid ) );
+			self::$usage[ $aid ] = $one[ $aid ] ?? null;
+		}
+		return self::$usage[ $aid ];
+	}
+
+	/**
+	 * Renders the Usage column.
+	 *
+	 * @param int $aid Attachment.
+	 */
+	private static function usage_column( int $aid ): void {
+		$usage = self::usage_of( $aid );
+		if ( ! $usage ) {
+			echo '—';
+			return;
+		}
+		$link = Admin::url(
+			'usage',
+			array(
+				'view'       => 'where',
+				'attachment' => $aid,
+			)
+		);
+		echo '<a href="' . esc_url( $link ) . '">' . esc_html( Labels::usage_status( $usage['status'] ) ) . '</a>';
+		if ( $usage['refs'] ) {
+			/* translators: %d: number of places. */
+			echo '<br><span class="description">' . esc_html( sprintf( _n( '%d place', '%d places', $usage['refs'], 'webp-migrator' ), $usage['refs'] ) ) . '</span>';
 		}
 	}
 
@@ -110,6 +174,23 @@ final class Media_Integration {
 		$item = Repository::get_item_by_attachment( (int) $post->ID );
 		/* translators: %s: MIME type. */
 		echo '<p>' . esc_html( sprintf( __( 'Current format: %s', 'webp-migrator' ), (string) $post->post_mime_type ) ) . '</p>';
+		$scan_id = Usage_Store::latest_id();
+		if ( $scan_id ) {
+			$usage = Usage_Store::attachment_statuses( $scan_id, array( (int) $post->ID ) )[ (int) $post->ID ] ?? null;
+			if ( $usage ) {
+				$link = Admin::url(
+					'usage',
+					array(
+						'view'       => 'where',
+						'attachment' => (int) $post->ID,
+					)
+				);
+				/* translators: 1: usage status, 2: number of places. */
+				echo '<p>' . esc_html( sprintf( __( 'Usage: %1$s (%2$d places)', 'webp-migrator' ), Labels::usage_status( $usage['status'] ), $usage['refs'] ) ) . ' <a href="' . esc_url( $link ) . '">' . esc_html__( 'Where used', 'webp-migrator' ) . '</a></p>';
+			} else {
+				echo '<p>' . esc_html__( 'Usage: not in the latest scan.', 'webp-migrator' ) . '</p>';
+			}
+		}
 		$toggle = wp_nonce_url(
 			add_query_arg(
 				array(

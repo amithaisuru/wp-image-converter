@@ -81,13 +81,17 @@ final class Url_Matcher {
 	/**
 	 * Constructor.
 	 *
-	 * @param string     $direction forward (match jpg/png/gif) or reverse (match webp).
+	 * @param string     $direction forward (match jpg/png/gif), reverse (match webp) or usage (match every image type).
 	 * @param array|null $bases     Optional bases (tests); defaults to site bases.
 	 * @param array|null $allowed   Optional allowed hosts (tests).
 	 */
 	public function __construct( string $direction, ?array $bases = null, ?array $allowed = null ) {
 		$this->direction = $direction;
-		$this->ext_alt   = 'reverse' === $direction ? 'webp' : 'jpe?g|png|gif';
+		if ( 'usage' === $direction ) {
+			$this->ext_alt = Usage_Rules::IMAGE_EXT_ALT;
+		} else {
+			$this->ext_alt = 'reverse' === $direction ? 'webp' : 'jpe?g|png|gif';
+		}
 		$this->allowed   = null === $allowed ? self::allowed_hosts() : $allowed;
 		$this->build( null === $bases ? self::site_bases() : $bases );
 	}
@@ -331,6 +335,37 @@ final class Url_Matcher {
 	}
 
 	/**
+	 * Every reference in a text, without resolving it: lookup keys, the host as written
+	 * ('' for relative URLs) and whether that host is this site's.
+	 *
+	 * @param string $text Text.
+	 * @return array<int,array{keys:string[],host:string,allowed:bool}>
+	 */
+	public function find( string $text ): array {
+		if ( ! $this->might_contain( $text ) ) {
+			return array();
+		}
+		$out = array();
+		foreach ( $this->patterns as $pattern ) {
+			if ( ! self::pass_applies( $pattern['pass'], $text ) ) {
+				continue;
+			}
+			if ( ! preg_match_all( $pattern['regex'], $text, $all, PREG_SET_ORDER ) ) {
+				continue;
+			}
+			foreach ( $all as $m ) {
+				$host  = isset( $m['host'] ) ? (string) $m['host'] : '';
+				$out[] = array(
+					'keys'    => self::keys_for( $m['rel'], $m['ext'], $pattern['pass'] ),
+					'host'    => '' === $host ? '' : self::normalize_host( $host ),
+					'allowed' => '' === $host || $this->host_allowed( $host ),
+				);
+			}
+		}
+		return $out;
+	}
+
+	/**
 	 * Rewrites all resolvable references in a text and updates the report.
 	 *
 	 * @param string        $text   Text.
@@ -499,7 +534,7 @@ final class Url_Matcher {
 	 * @param string $value Value.
 	 */
 	public function maybe_encoded( string $value ): bool {
-		if ( 'reverse' === $this->direction || ! $this->needles ) {
+		if ( 'forward' !== $this->direction || ! $this->needles ) {
 			return false;
 		}
 		return Encoded_Detector::suspect( $value, $this->needles, $this->b64_tokens );

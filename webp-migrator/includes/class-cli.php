@@ -301,6 +301,184 @@ final class CLI {
 	}
 
 	/**
+	 * Media usage: finds which images are used on the site and where. Read-only.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <action>
+	 * : What to do.
+	 * ---
+	 * options:
+	 *   - scan
+	 *   - list
+	 *   - where
+	 *   - remove
+	 *   - restore
+	 * ---
+	 *
+	 * [<id>]
+	 * : Attachment ID (for "where"), or the run ID of a removal (for "restore").
+	 *
+	 * [--file=<file-id>]
+	 * : For "where": a file ID from "list", for files that are not in the Media Library.
+	 *
+	 * [--ids=<file-ids>]
+	 * : For "remove": comma-separated file IDs from "list". Without it, everything in --status is removed.
+	 *
+	 * [--yes]
+	 * : For "remove": do not ask for confirmation.
+	 *
+	 * [--status=<status>]
+	 * : For "list": Media Library images: unused (default), weak, used, all; files not in the Media Library: stray (unused), stray_weak, stray_used, stray_all; or removed.
+	 * For "remove": unused (Media Library images), stray (files not in the Media Library), or both as "unused,stray".
+	 *
+	 * [--format=<format>]
+	 * : Output format.
+	 * ---
+	 * default: table
+	 * options:
+	 *   - table
+	 *   - csv
+	 *   - json
+	 *   - yaml
+	 *   - count
+	 * ---
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp webp-migrator usage scan
+	 *     wp webp-migrator usage list --status=unused --format=csv
+	 *     wp webp-migrator usage list --status=stray
+	 *     wp webp-migrator usage where 123
+	 *     wp webp-migrator usage remove --status=stray
+	 *     wp webp-migrator usage remove --status=unused --ids=12,15
+	 *     wp webp-migrator usage restore 42
+	 *
+	 * @param array $args       Args.
+	 * @param array $assoc_args Assoc args.
+	 */
+	public function usage( $args, $assoc_args ) {
+		$action = (string) ( $args[0] ?? '' );
+		$format = (string) ( $assoc_args['format'] ?? 'table' );
+		if ( 'scan' === $action ) {
+			$run_id = Runner::start_usage_scan();
+			if ( is_wp_error( $run_id ) ) {
+				WP_CLI::error( $run_id->get_error_message() );
+			}
+			WP_CLI::line( sprintf( 'Media usage scan #%d started.', $run_id ) );
+			$this->run( array(), array() );
+			return;
+		}
+		if ( 'restore' === $action ) {
+			$run_id = Usage_Cleanup::start_restore( absint( $args[1] ?? 0 ) );
+			if ( is_wp_error( $run_id ) ) {
+				WP_CLI::error( $run_id->get_error_message() );
+			}
+			WP_CLI::line( sprintf( 'Restore run #%d started.', $run_id ) );
+			$this->run( array(), array() );
+			return;
+		}
+		if ( 'remove' === $action ) {
+			$views = Usage_Cleanup::clean_views( explode( ',', (string) ( $assoc_args['status'] ?? 'unused' ) ) );
+			if ( ! $views ) {
+				WP_CLI::error( 'For "remove", --status must be unused, stray or unused,stray.' );
+			}
+			$ids = isset( $assoc_args['ids'] ) ? Usage_Cleanup::clean_ids( explode( ',', (string) $assoc_args['ids'] ) ) : array();
+			if ( isset( $assoc_args['ids'] ) && ! $ids ) {
+				WP_CLI::error( 'No valid IDs in --ids.' );
+			}
+			$parts = array();
+			foreach ( $views as $view ) {
+				$one     = Usage_Cleanup::preview( array( $view ), $ids, 0 );
+				$parts[] = sprintf( 'unused' === $view ? '%d Media Library images (%s)' : '%d files not in the Media Library (%s)', $one['count'], size_format( $one['bytes'], 1 ) ?: '0 B' );
+			}
+			$preview = Usage_Cleanup::preview( $views, $ids, 0 );
+			if ( ! $preview['count'] ) {
+				WP_CLI::error( 'Nothing to remove. Use --status=unused, --status=stray or --status=unused,stray after a scan.' );
+			}
+			WP_CLI::confirm( sprintf( 'Move %s to the plugin Trash?', implode( ' and ', $parts ) ), $assoc_args );
+			$run_id = Usage_Cleanup::start( $views, $ids );
+			if ( is_wp_error( $run_id ) ) {
+				WP_CLI::error( $run_id->get_error_message() );
+			}
+			$this->run( array(), array() );
+			return;
+		}
+
+		$scan_id = Usage_Store::latest_id();
+		if ( ! $scan_id ) {
+			WP_CLI::error( 'No completed media usage scan. Run "wp webp-migrator usage scan" first.' );
+		}
+
+		if ( 'list' === $action ) {
+			global $wpdb;
+			$status = (string) ( $assoc_args['status'] ?? 'unused' );
+			if ( ! isset( Usage_Store::VIEWS[ $status ] ) ) {
+				WP_CLI::error( 'Unknown status.' );
+			}
+			list( $where, $where_args ) = Usage_Store::view_where( $scan_id, $status );
+			$items = array();
+			$last  = 0;
+			do {
+				$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE {$where} AND id > %d ORDER BY id ASC LIMIT 1000", array_merge( array( Usage_Store::files_table() ), $where_args, array( $last ) ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- constant fragments.
+				foreach ( (array) $rows as $row ) {
+					$last    = (int) $row['id'];
+					$items[] = array(
+						'file_id'       => (int) $row['id'],
+						'file'          => (string) $row['rel'],
+						'attachment_id' => (int) $row['attachment_id'],
+						'status'        => (string) $row['status'],
+						'places'        => (int) $row['ref_count'],
+						'bytes'         => (int) $row['group_bytes'],
+						'files'         => (int) $row['group_files'],
+					);
+				}
+			} while ( $rows );
+			WP_CLI\Utils\format_items( $format, $items, array( 'file_id', 'file', 'attachment_id', 'status', 'places', 'bytes', 'files' ) );
+			return;
+		}
+
+		if ( 'where' === $action ) {
+			$aid = absint( $args[1] ?? 0 );
+			$fid = absint( $assoc_args['file'] ?? 0 );
+			$row = null;
+			if ( ! $aid && $fid ) {
+				$row = Usage_Store::file( $scan_id, $fid );
+				$aid = $row ? (int) $row['attachment_id'] : 0;
+			}
+			if ( $aid ) {
+				$row = Usage_Store::primary_for_attachment( $scan_id, $aid );
+			}
+			if ( ! $row ) {
+				WP_CLI::error( 'Not found in the latest scan. Give an attachment ID, or --file=<file-id> from "usage list".' );
+			}
+			WP_CLI::line( sprintf( '%s: %s', $row['rel'], $row['status'] ) );
+			$groups = Usage_Store::group_by_location( Usage_Store::usages( $scan_id, $aid, $aid ? 0 : (int) $row['id'] ) );
+			$items  = array();
+			foreach ( $groups as $group ) {
+				$where = (string) $group['object_type'];
+				if ( $group['object_id'] ) {
+					$where .= ' #' . $group['object_id'];
+				}
+				if ( '' !== $group['object_ref'] ) {
+					$where .= ' ' . $group['object_ref'];
+				}
+				$items[] = array(
+					'location' => trim( $where ),
+					'field'    => trim( $group['table_name'] . ( '' !== $group['column_name'] ? '.' . $group['column_name'] : '' ) . ( '' !== $group['pk_value'] ? ' #' . $group['pk_value'] : '' ) ),
+					'how'      => implode( ',', array_keys( $group['rules'] ) ),
+					'context'  => $group['context'],
+					'count'    => $group['count'],
+					'detail'   => $group['detail'],
+				);
+			}
+			WP_CLI\Utils\format_items( $format, $items, array( 'location', 'field', 'how', 'context', 'count', 'detail' ) );
+			return;
+		}
+		WP_CLI::error( 'Unknown action. Use scan, list, where, remove or restore.' );
+	}
+
+	/**
 	 * Applies a control action to the active run.
 	 *
 	 * @param string $action Action.
