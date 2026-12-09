@@ -1,0 +1,1173 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>WebP Migrator Media Usage Scan</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: one reading column with a contents list; diagrams and tables break out wider and scroll sideways on phones. Database and file names always in mono. */
+:root {
+  --bg: #f4f6f9;
+  --surface: #ffffff;
+  --fg: #16202b;
+  --muted: #586777;
+  --line: #cdd5df;
+  --accent: #2456c4;
+  --accent-soft: #e5ecfa;
+  --code-bg: #eaeef3;
+  --used: #1d8549;
+  --used-bg: #e3f3e9;
+  --weak: #9c6200;
+  --weak-bg: #faefd6;
+  --unused: #bf3a31;
+  --unused-bg: #fbe6e4;
+  --stray: #7443b3;
+  --stray-bg: #efe7f9;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1319; --surface: #161d26; --fg: #e1e7ee; --muted: #93a1b1; --line: #2d3846;
+    --accent: #80a5ff; --accent-soft: #1b2a46; --code-bg: #1c2530;
+    --used: #5fcb8c; --used-bg: #14301f; --weak: #e5b052; --weak-bg: #33280f;
+    --unused: #f17d73; --unused-bg: #3a1a18; --stray: #bb96ee; --stray-bg: #2a1f3c;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1319; --surface: #161d26; --fg: #e1e7ee; --muted: #93a1b1; --line: #2d3846;
+  --accent: #80a5ff; --accent-soft: #1b2a46; --code-bg: #1c2530;
+  --used: #5fcb8c; --used-bg: #14301f; --weak: #e5b052; --weak-bg: #33280f;
+  --unused: #f17d73; --unused-bg: #3a1a18; --stray: #bb96ee; --stray-bg: #2a1f3c;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 72px;
+}
+.page { max-width: 1000px; margin: 0 auto; display: grid; gap: 64px; }
+.prose { max-width: 70ch; display: grid; gap: 12px; }
+h1, h2, h3 { text-wrap: balance; line-height: 1.2; margin: 0; }
+h1 { font-size: clamp(1.9rem, 4vw, 2.6rem); font-weight: 700; letter-spacing: -0.02em; }
+h2 { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.01em; }
+h3 { font-size: 1.1rem; font-weight: 600; margin-top: 8px; }
+p { margin: 0; }
+ul, ol { margin: 0; padding-left: 1.3em; display: grid; gap: 6px; }
+a { color: var(--accent); }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+code, .mono { font-family: var(--font-mono); font-size: 0.87em; }
+code { background: var(--code-bg); padding: 0.1em 0.35em; border-radius: 4px; overflow-wrap: anywhere; }
+.eyebrow { font-family: var(--font-mono); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.muted { color: var(--muted); }
+
+header.intro { padding-top: 48px; display: grid; gap: 16px; }
+header.intro .lede { font-size: 1.12rem; color: var(--muted); max-width: 66ch; }
+.audience { font-size: 0.9rem; color: var(--muted); }
+
+nav.toc { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; }
+nav.toc h2 { font-size: 0.8rem; font-family: var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 500; margin-bottom: 8px; }
+nav.toc ol { columns: 2 260px; column-gap: 32px; display: block; }
+nav.toc li { margin-bottom: 4px; break-inside: avoid; }
+
+section { display: grid; gap: 20px; scroll-margin-top: 16px; }
+section > header { display: grid; gap: 8px; }
+
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; font-weight: 500; padding: 2px 10px; border-radius: 999px; border: 1px solid; white-space: nowrap; }
+.pill.used { color: var(--used); background: var(--used-bg); border-color: var(--used); }
+.pill.weak { color: var(--weak); background: var(--weak-bg); border-color: var(--weak); }
+.pill.unused { color: var(--unused); background: var(--unused-bg); border-color: var(--unused); }
+.pill.stray { color: var(--stray); background: var(--stray-bg); border-color: var(--stray); }
+.pill.neutral { color: var(--muted); background: var(--surface); border-color: var(--line); }
+
+figure { margin: 0; display: grid; gap: 10px; }
+.diagram { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px; overflow-x: auto; }
+.diagram svg { display: block; width: 100%; min-width: 760px; height: auto; color: var(--fg); }
+figcaption { font-size: 0.92rem; color: var(--muted); max-width: 74ch; }
+
+/* SVG styling (classes from the page, nothing inside the SVG) */
+.b { fill: var(--surface); stroke: var(--line); stroke-width: 1.2; }
+.b-step { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.2; }
+.b-store { fill: var(--code-bg); stroke: var(--muted); stroke-width: 1.2; }
+.b-used { fill: var(--used-bg); stroke: var(--used); stroke-width: 1.4; }
+.b-weak { fill: var(--weak-bg); stroke: var(--weak); stroke-width: 1.4; }
+.b-unused { fill: var(--unused-bg); stroke: var(--unused); stroke-width: 1.4; }
+.b-stray { fill: var(--stray-bg); stroke: var(--stray); stroke-width: 1.4; }
+.t { fill: var(--fg); font-family: var(--font-body); font-size: 13px; }
+.tb { fill: var(--fg); font-family: var(--font-body); font-size: 13.5px; font-weight: 600; }
+.tm { fill: var(--fg); font-family: var(--font-mono); font-size: 11.5px; }
+.tmb { fill: var(--fg); font-family: var(--font-mono); font-size: 12.5px; font-weight: 500; }
+.ts { fill: var(--muted); font-family: var(--font-body); font-size: 11.5px; }
+.th { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em; }
+.c-used { fill: var(--used); } .c-weak { fill: var(--weak); } .c-unused { fill: var(--unused); } .c-stray { fill: var(--stray); } .c-accent { fill: var(--accent); }
+.ar { stroke: var(--muted); stroke-width: 1.4; fill: none; }
+.ar-acc { stroke: var(--accent); stroke-width: 1.4; fill: none; }
+.ar-dash { stroke: var(--muted); stroke-width: 1.3; fill: none; stroke-dasharray: 4 4; }
+.ah { fill: var(--muted); }
+.ah-acc { fill: var(--accent); }
+
+/* Tables */
+.table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; font-size: 0.93rem; min-width: 640px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+tr:last-child td, tr:last-child th { border-bottom: none; }
+thead th { font-family: var(--font-mono); font-weight: 500; font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); background: var(--bg); }
+td.nowrap, th.nowrap { white-space: nowrap; }
+td ul { padding-left: 1.1em; gap: 3px; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.total th, tr.total td { font-weight: 600; border-bottom: 2px solid var(--line); }
+.tag { display: inline-block; font-size: 0.78rem; font-weight: 500; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+table.compact { min-width: 0; }
+
+/* Sample data blocks */
+pre.sample { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; font-family: var(--font-mono); font-size: 0.84rem; line-height: 1.55; }
+pre.sample .k { color: var(--accent); }
+pre.sample .c { color: var(--muted); }
+
+.two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.two-col > * { min-width: 0; }
+.note { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.note.limits { border-left: 3px solid var(--weak); }
+.note.safety { border-left: 3px solid var(--used); }
+.note.key { border-left: 3px solid var(--accent); }
+.note h3 { margin-top: 0; }
+
+dl.glossary { display: grid; grid-template-columns: minmax(150px, max-content) 1fr; gap: 12px 22px; margin: 0; }
+dl.glossary dt { font-weight: 600; }
+dl.glossary dd { margin: 0; color: var(--muted); min-width: 0; }
+dl.contexts { display: grid; grid-template-columns: max-content 1fr; gap: 10px 18px; margin: 0; }
+dl.contexts dd { margin: 0; color: var(--muted); min-width: 0; }
+@media (max-width: 560px) {
+  dl.glossary, dl.contexts { grid-template-columns: 1fr; gap: 2px; }
+  dl.glossary dd, dl.contexts dd { margin-bottom: 12px; }
+}
+
+.schema-table { display: grid; gap: 10px; scroll-margin-top: 16px; }
+.schema-table h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-top: 12px; }
+.schema-table h3 code { font-size: 1rem; background: var(--accent-soft); color: var(--accent); }
+.schema-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.88rem; color: var(--muted); }
+.schema-meta strong { color: var(--fg); font-weight: 600; }
+table.cols { table-layout: fixed; }
+table.cols th:nth-child(1) { width: 25%; }
+table.cols th:nth-child(2) { width: 15%; }
+table.cols td:first-child { font-family: var(--font-mono); font-size: 0.86rem; font-weight: 500; overflow-wrap: anywhere; }
+table.cols td:nth-child(2) { font-family: var(--font-mono); font-size: 0.8rem; color: var(--muted); }
+table.cols td.key { color: var(--accent); }
+.badge { display: inline-block; font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; padding: 1px 7px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); }
+.badge.mig { color: var(--accent); border-color: var(--accent); }
+.badge.use { color: var(--stray); border-color: var(--stray); }
+.badge.all { color: var(--used); border-color: var(--used); }
+.schema-index { display: flex; flex-wrap: wrap; gap: 8px; }
+.schema-index a { text-decoration: none; }
+
+.faq { display: grid; gap: 14px; }
+.faq details { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+.faq summary { cursor: pointer; font-weight: 600; }
+.faq details[open] summary { margin-bottom: 8px; }
+.faq details p + p { margin-top: 8px; }
+
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+html { scroll-behavior: smooth; }
+</style>
+
+<main class="page">
+
+  <header class="intro">
+    <span class="eyebrow">WebP Migrator 1.2 · Media usage</span>
+    <h1>How the media usage scan finds unused images</h1>
+    <p class="lede">The scan builds a list of every image file the site has, then searches the database and the code for every place those files are used, and finally gives each image one status. It only reads. Removing images is a separate action that you start yourself.</p>
+    <p class="audience">This page explains the whole process step by step, including the WordPress concepts it relies on. No prior WordPress knowledge is assumed. The structure of every table the plugin creates is in <a href="#schema">Plugin database tables</a>.</p>
+  </header>
+
+  <nav class="toc" aria-label="Contents">
+    <h2>Contents</h2>
+    <ol>
+      <li><a href="#concepts">WordPress concepts you need</a></li>
+      <li><a href="#overview">The five steps at a glance</a></li>
+      <li><a href="#step-1">Step 1: Build the file inventory (database + folders on disk)</a></li>
+      <li><a href="#step-2">Step 2: Find image URLs in the database</a></li>
+      <li><a href="#step-3">Step 3: Find image IDs in the database</a></li>
+      <li><a href="#step-4">Step 4: Scan theme, plugin and CSS files</a></li>
+      <li><a href="#step-5">Step 5: Decide each image's status</a></li>
+      <li><a href="#result">Reading the result</a></li>
+      <li><a href="#schema">Plugin database tables: structure and columns</a></li>
+      <li><a href="#tables">Reference: tables and folders</a></li>
+      <li><a href="#faq">Questions people ask</a></li>
+    </ol>
+  </nav>
+
+  <!-- Concepts -->
+  <section id="concepts">
+    <header class="prose">
+      <span class="eyebrow">Background</span>
+      <h2>WordPress concepts you need</h2>
+    </header>
+    <dl class="glossary">
+      <dt>Uploads folder</dt>
+      <dd>Where WordPress stores uploaded files, usually <code>wp-content/uploads/</code>, split into year and month folders such as <code>2024/05/</code>. Paths in this page are relative to it: <code>2024/05/photo.jpg</code>.</dd>
+      <dt>Media Library image (attachment)</dt>
+      <dd>One row in the <code>wp_posts</code> table with <code>post_type = 'attachment'</code> and an image MIME type. Its row ID (for example <code>123</code>) is the image's ID everywhere in WordPress.</dd>
+      <dt>Image sizes</dt>
+      <dd>On upload WordPress creates smaller copies (thumbnail, medium, large…), each a separate file such as <code>photo-300x200.jpg</code>. Very large uploads also get a <code>photo-scaled.jpg</code> copy, which becomes the main file. One Media Library image is therefore several files on disk.</dd>
+      <dt>Attachment metadata</dt>
+      <dd>Rows in <code>wp_postmeta</code> that list those files: <code>_wp_attached_file</code> (the main file), <code>_wp_attachment_metadata</code> (original and every size) and <code>_wp_attachment_backup_sizes</code> (copies kept when someone edits the image in WordPress).</dd>
+      <dt>srcset</dt>
+      <dd>An HTML attribute that lets the browser pick the best size. Because WordPress chooses sizes on its own, if any size of an image is used, all its sizes are needed.</dd>
+      <dt>Reference (use)</dt>
+      <dd>Anything that points at an image: its URL written in content or settings, or its ID stored somewhere (a featured image stores only the ID).</dd>
+      <dt>Primary key</dt>
+      <dd>The column that identifies a row (for example <code>ID</code> in <code>wp_posts</code>, <code>meta_id</code> in <code>wp_postmeta</code>). The scan uses it to read large tables in batches and to say exactly which row a use is in.</dd>
+      <dt>Plugin Trash</dt>
+      <dd>A protected folder inside uploads where WebP Migrator moves files it takes away, so they can be restored. It is separate from the WordPress trash.</dd>
+    </dl>
+  </section>
+
+  <!-- Overview -->
+  <section id="overview">
+    <header class="prose">
+      <span class="eyebrow">Overview</span>
+      <h2>The five steps at a glance</h2>
+      <p class="muted">The scan is a background job. It runs in short batches (about 20 seconds each) through WP-Cron, through the open admin page, or through WP-CLI, so it never hits a server time limit and can be paused and resumed. Only one job runs at a time. Steps run in this order because steps 2 to 4 check everything they find against the inventory from step 1.</p>
+    </header>
+    <figure>
+      <div class="diagram">
+        <svg viewBox="0 0 960 510" role="img" aria-label="Pipeline: step 1 reads attachments from wp_posts and wp_postmeta and walks the uploads folder on disk, and writes wpmig_media_files. Steps 2, 3 and 4 read the database tables and code files, look up paths and IDs in wpmig_media_files, and write rows to wpmig_usage. Step 5 groups wpmig_usage by image and sets each image's status.">
+          <defs>
+            <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+            <marker id="a1b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah-acc" d="M0,0 L10,5 L0,10 z"/></marker>
+          </defs>
+          <text class="th" x="20" y="28">READS</text>
+          <text class="th" x="380" y="28">STEP</text>
+          <text class="th" x="680" y="28">WRITES</text>
+
+          <rect class="b" x="20" y="50" width="300" height="64" rx="8"/>
+          <text class="tm" x="36" y="77">wp_posts · wp_postmeta</text>
+          <text class="ts" x="36" y="98">+ every image file on disk in uploads/</text>
+
+          <rect class="b" x="20" y="145" width="300" height="64" rx="8"/>
+          <text class="t" x="36" y="172">every <tspan class="tm">wp_</tspan> table with text columns</text>
+          <text class="ts" x="36" y="193">only rows that mention the uploads path</text>
+
+          <rect class="b" x="20" y="240" width="300" height="64" rx="8"/>
+          <text class="tm" x="36" y="267">wp_posts · wp_postmeta · wp_termmeta</text>
+          <text class="tm" x="36" y="288">wp_usermeta · wp_options</text>
+
+          <rect class="b" x="20" y="335" width="300" height="64" rx="8"/>
+          <text class="tm" x="36" y="362">themes/ · plugins/ · mu-plugins/</text>
+          <text class="ts" x="36" y="383">and CSS files in uploads/ (builder caches)</text>
+
+          <rect class="b-step" x="380" y="50" width="220" height="64" rx="8"/>
+          <text class="tb" x="396" y="77"><tspan class="c-accent">1</tspan>  Build file inventory</text>
+          <text class="ts" x="396" y="98">database list vs. files on disk</text>
+          <rect class="b-step" x="380" y="145" width="220" height="64" rx="8"/>
+          <text class="tb" x="396" y="172"><tspan class="c-accent">2</tspan>  Find URLs</text>
+          <text class="ts" x="396" y="193">upload URL → exact file</text>
+          <rect class="b-step" x="380" y="240" width="220" height="64" rx="8"/>
+          <text class="tb" x="396" y="267"><tspan class="c-accent">3</tspan>  Find IDs</text>
+          <text class="ts" x="396" y="288">featured image, blocks, fields…</text>
+          <rect class="b-step" x="380" y="335" width="220" height="64" rx="8"/>
+          <text class="tb" x="396" y="362"><tspan class="c-accent">4</tspan>  Scan code and CSS files</text>
+          <text class="ts" x="396" y="383">image paths written in files</text>
+          <rect class="b-step" x="380" y="430" width="220" height="64" rx="8"/>
+          <text class="tb" x="396" y="457"><tspan class="c-accent">5</tspan>  Decide status</text>
+          <text class="ts" x="396" y="478">one status per image</text>
+
+          <rect class="b-store" x="680" y="50" width="260" height="64" rx="8"/>
+          <text class="tmb" x="696" y="77">wpmig_media_files</text>
+          <text class="ts" x="696" y="98">one row per file, linked to its image</text>
+          <rect class="b-store" x="680" y="145" width="260" height="254" rx="8"/>
+          <text class="tmb" x="696" y="172">wpmig_usage</text>
+          <text class="ts" x="696" y="196">one row per place of use:</text>
+          <text class="tm" x="696" y="222">image · file</text>
+          <text class="tm" x="696" y="242">how it was found</text>
+          <text class="tm" x="696" y="262">table · row · column</text>
+          <text class="tm" x="696" y="282">post, term, option, file</text>
+          <text class="tm" x="696" y="302">live / draft / trash / cache</text>
+          <rect class="b" x="680" y="430" width="260" height="64" rx="8"/>
+          <text class="ts" x="696" y="455">status on each image and file</text>
+          <text class="tb" x="696" y="478"><tspan class="c-used">used</tspan> · <tspan class="c-weak">weak</tspan> · <tspan class="c-unused">unused</tspan></text>
+
+          <line class="ar" x1="320" y1="82" x2="376" y2="82" marker-end="url(#a1)"/>
+          <line class="ar" x1="320" y1="177" x2="376" y2="177" marker-end="url(#a1)"/>
+          <line class="ar" x1="320" y1="272" x2="376" y2="272" marker-end="url(#a1)"/>
+          <line class="ar" x1="320" y1="367" x2="376" y2="367" marker-end="url(#a1)"/>
+          <line class="ar-acc" x1="490" y1="114" x2="490" y2="141" marker-end="url(#a1b)"/>
+          <line class="ar-acc" x1="490" y1="209" x2="490" y2="236" marker-end="url(#a1b)"/>
+          <line class="ar-acc" x1="490" y1="304" x2="490" y2="331" marker-end="url(#a1b)"/>
+          <line class="ar-acc" x1="490" y1="399" x2="490" y2="426" marker-end="url(#a1b)"/>
+          <line class="ar" x1="600" y1="72" x2="676" y2="72" marker-end="url(#a1)"/>
+          <line class="ar" x1="600" y1="165" x2="676" y2="165" marker-end="url(#a1)"/>
+          <line class="ar" x1="600" y1="260" x2="676" y2="260" marker-end="url(#a1)"/>
+          <line class="ar" x1="600" y1="355" x2="676" y2="355" marker-end="url(#a1)"/>
+          <polyline class="ar-dash" points="680,104 640,104 640,382"/>
+          <line class="ar-dash" x1="640" y1="192" x2="604" y2="192" marker-end="url(#a1)"/>
+          <line class="ar-dash" x1="640" y1="287" x2="604" y2="287" marker-end="url(#a1)"/>
+          <line class="ar-dash" x1="640" y1="382" x2="604" y2="382" marker-end="url(#a1)"/>
+          <text class="ts" x="634" y="140" text-anchor="end">lookup</text>
+          <line class="ar" x1="690" y1="399" x2="604" y2="452" marker-end="url(#a1)"/>
+          <text class="ts" x="700" y="418">grouped by image</text>
+          <line class="ar" x1="600" y1="476" x2="676" y2="476" marker-end="url(#a1)"/>
+        </svg>
+      </div>
+      <figcaption>Steps 2 to 4 only record a use when the path or ID matches something in the inventory from step 1 (dashed lookups). Step 5 is the only step that decides anything: it groups the uses by image.</figcaption>
+    </figure>
+  </section>
+
+  <!-- Step 1 -->
+  <section id="step-1">
+    <header class="prose">
+      <span class="eyebrow">Step 1</span>
+      <h2>Build the file inventory</h2>
+      <p>The goal of step 1 is a complete list of image files, each one marked with the Media Library image it belongs to, or with "none". It needs two sources, because neither one is complete on its own:</p>
+      <ul>
+        <li><strong>The database</strong> knows which files belong to which Media Library image, but not whether those files still exist, and not about files that were put in uploads some other way.</li>
+        <li><strong>The folders on disk</strong> show which files really exist, but a file name alone does not say which image (if any) it belongs to.</li>
+      </ul>
+      <p>So step 1 reads the database first (part A), then walks the real folders (part B), and compares the two (part C).</p>
+    </header>
+
+    <h3>Part A: read the Media Library from the database</h3>
+    <div class="prose">
+      <p>The scan selects every image attachment, 200 at a time, ordered by ID:</p>
+    </div>
+    <pre class="sample"><span class="k">SELECT</span> ID <span class="k">FROM</span> wp_posts
+<span class="k">WHERE</span> post_type = 'attachment' <span class="k">AND</span> post_mime_type <span class="k">LIKE</span> 'image/%' <span class="k">AND</span> ID &gt; <span class="c">/* last ID seen */</span>
+<span class="k">ORDER BY</span> ID <span class="k">LIMIT</span> 200</pre>
+    <div class="prose">
+      <p>For each attachment it reads up to three <code>wp_postmeta</code> rows and turns them into a file list. Here is attachment <code>#123</code>, a large photo that WordPress scaled down on upload:</p>
+    </div>
+    <pre class="sample"><span class="c">wp_postmeta for post_id 123</span>
+_wp_attached_file            2024/05/photo-scaled.jpg
+_wp_attachment_metadata      original_image: photo.jpg
+                             sizes: thumbnail  → photo-150x150.jpg
+                                    medium     → photo-300x200.jpg
+                                    large      → photo-1024x683.jpg
+_wp_attachment_backup_sizes  <span class="c">(none: only present after an edit in WordPress; its files are added the same way)</span></pre>
+    <div class="table-wrap">
+      <table class="compact">
+        <thead><tr><th scope="col">File (relative to uploads)</th><th scope="col">Role recorded</th><th scope="col">Comes from</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">2024/05/photo-scaled.jpg</td><td>main file</td><td class="mono">_wp_attached_file</td></tr>
+          <tr><td class="mono">2024/05/photo.jpg</td><td>original before scaling</td><td class="mono">original_image</td></tr>
+          <tr><td class="mono">2024/05/photo-150x150.jpg</td><td>size: thumbnail</td><td class="mono">sizes</td></tr>
+          <tr><td class="mono">2024/05/photo-300x200.jpg</td><td>size: medium</td><td class="mono">sizes</td></tr>
+          <tr><td class="mono">2024/05/photo-1024x683.jpg</td><td>size: large</td><td class="mono">sizes</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="prose">
+      <p>Each file becomes a row in <code>wpmig_media_files</code> with <code>attachment_id = 123</code>. File names in the metadata have no folder, so the scan puts the main file's folder in front of them. The same file listed twice is stored once. An attachment whose path is not a normal relative path (for example a full URL because the media is offloaded to cloud storage) is skipped and counted, and the page says how many were skipped.</p>
+    </div>
+
+    <h3>Part B: walk the actual folders on disk</h3>
+    <div class="prose">
+      <p>Next the scan looks at what really exists. It lists every folder under uploads, then opens them one at a time and looks at the files inside. This is where the scan touches the file system directly; nothing here comes from the database.</p>
+      <ul>
+        <li><strong>Which folders:</strong> every folder under uploads, recursively, except symbolic links and the plugin Trash folder (<code>wpmig-trash-…</code>). Up to 20,000 folders.</li>
+        <li><strong>Which files count as images:</strong> names ending in <code>.jpg</code>, <code>.jpeg</code>, <code>.png</code>, <code>.gif</code>, <code>.webp</code>, <code>.avif</code>, <code>.svg</code>, <code>.bmp</code>, <code>.ico</code>, <code>.tif</code>, <code>.tiff</code>, <code>.heic</code> or <code>.heif</code>. The plugin's own temporary files are ignored.</li>
+        <li><strong>File size:</strong> read from the disk for each image. A name that is not a regular file (a folder or a link) is ignored.</li>
+        <li><strong>CSS files</strong> found on the way (up to 2,000) are remembered for step 4, because page builders write CSS with image URLs into uploads.</li>
+        <li><strong>Resumable:</strong> the position in the folder list is saved after each folder, so a timeout only repeats one folder.</li>
+      </ul>
+    </div>
+
+    <h3>Part C: compare disk and database</h3>
+    <div class="prose">
+      <p>For every image file found on disk, the scan asks up to three questions. Paths are compared by a hash of the lower-case path, so <code>Photo.JPG</code> and <code>photo.jpg</code> match; an exact match is preferred when both exist.</p>
+    </div>
+    <figure>
+      <div class="diagram">
+        <svg viewBox="0 0 960 290" role="img" aria-label="Decision for each file on disk: if it is in an image's file list, it is part of that image. If not, and it is an original the migration kept after converting to WebP, it is linked to its image. If not, and it is another name of an image's file such as an old size or an edited copy, it is linked to that image. Otherwise it is a file not in the Media Library.">
+          <defs>
+            <marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+          </defs>
+          <rect class="b" x="20" y="40" width="170" height="84" rx="8"/>
+          <text class="tb" x="34" y="66">File found on disk</text>
+          <text class="tm" x="34" y="88">2024/05/x.jpg</text>
+          <text class="ts" x="34" y="108">from the folder walk</text>
+
+          <rect class="b-step" x="220" y="40" width="170" height="84" rx="8"/>
+          <text class="tb" x="234" y="66">In an image's</text>
+          <text class="tb" x="234" y="84">file list?</text>
+          <text class="ts" x="234" y="108">part A, from wp_postmeta</text>
+
+          <rect class="b-step" x="420" y="40" width="170" height="84" rx="8"/>
+          <text class="tb" x="434" y="66">Original kept after</text>
+          <text class="tb" x="434" y="84">WebP conversion?</text>
+          <text class="ts" x="434" y="108">from wpmig_files</text>
+
+          <rect class="b-step" x="620" y="40" width="170" height="84" rx="8"/>
+          <text class="tb" x="634" y="66">Another name of</text>
+          <text class="tb" x="634" y="84">an image's file?</text>
+          <text class="ts" x="634" y="108">-150x150, -scaled, -e…</text>
+
+          <rect class="b-stray" x="820" y="40" width="120" height="84" rx="8"/>
+          <text class="tb c-stray" x="880" y="70" text-anchor="middle">Not in the</text>
+          <text class="tb c-stray" x="880" y="88" text-anchor="middle">Media Library</text>
+          <text class="ts" x="880" y="108" text-anchor="middle">attachment = 0</text>
+
+          <rect class="b" x="220" y="180" width="170" height="76" rx="8"/>
+          <text class="tb" x="234" y="206">Part of that image</text>
+          <text class="ts" x="234" y="226">marked "on disk",</text>
+          <text class="ts" x="234" y="242">size recorded</text>
+
+          <rect class="b" x="420" y="180" width="170" height="76" rx="8"/>
+          <text class="tb" x="434" y="206">Linked to its image</text>
+          <text class="ts" x="434" y="226">role: original kept</text>
+          <text class="ts" x="434" y="242">after conversion</text>
+
+          <rect class="b" x="620" y="180" width="170" height="76" rx="8"/>
+          <text class="tb" x="634" y="206">Linked to its image</text>
+          <text class="ts" x="634" y="226">role: old size or edit</text>
+          <text class="ts" x="634" y="242">not in the metadata</text>
+
+          <line class="ar" x1="190" y1="82" x2="216" y2="82" marker-end="url(#a4)"/>
+          <line class="ar" x1="390" y1="82" x2="416" y2="82" marker-end="url(#a4)"/>
+          <text class="ts" x="403" y="74" text-anchor="middle">no</text>
+          <line class="ar" x1="590" y1="82" x2="616" y2="82" marker-end="url(#a4)"/>
+          <text class="ts" x="603" y="74" text-anchor="middle">no</text>
+          <line class="ar" x1="790" y1="82" x2="816" y2="82" marker-end="url(#a4)"/>
+          <text class="ts" x="803" y="74" text-anchor="middle">no</text>
+          <line class="ar" x1="305" y1="124" x2="305" y2="176" marker-end="url(#a4)"/>
+          <text class="ts" x="312" y="154">yes</text>
+          <line class="ar" x1="505" y1="124" x2="505" y2="176" marker-end="url(#a4)"/>
+          <text class="ts" x="512" y="154">yes</text>
+          <line class="ar" x1="705" y1="124" x2="705" y2="176" marker-end="url(#a4)"/>
+          <text class="ts" x="712" y="154">yes</text>
+        </svg>
+      </div>
+      <figcaption>Only a file that answers "no" three times becomes a file not in the Media Library. Old sizes and kept originals belong to an image, so they share its status instead of being listed as strays.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p><strong>Worked example.</strong> Suppose the folder <code>2024/05/</code> on disk contains these files:</p>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">File on disk</th><th scope="col">What the comparison finds</th><th scope="col">Result</th></tr></thead>
+        <tbody>
+          <tr><td class="mono nowrap">photo-scaled.jpg</td><td>In the file list of <code>#123</code> as its main file.</td><td>Part of image #123</td></tr>
+          <tr><td class="mono nowrap">photo.jpg</td><td>In the file list of <code>#123</code> as the original before scaling.</td><td>Part of image #123</td></tr>
+          <tr><td class="mono nowrap">photo-300x200.jpg</td><td>In the file list of <code>#123</code> as size "medium".</td><td>Part of image #123</td></tr>
+          <tr><td class="mono nowrap">photo-768x512.jpg</td><td>Not in any list. Removing <code>-768x512</code> gives <code>photo.jpg</code>, which belongs to #123 (a size from an older theme that WordPress no longer lists).</td><td>Linked to #123 as an old size</td></tr>
+          <tr><td class="mono nowrap">logo.png</td><td>Not in any list, but <code>wpmig_files</code> shows the migration converted it to <code>logo.webp</code> for image #88 and kept the original.</td><td>Linked to #88 as a kept original</td></tr>
+          <tr><td class="mono nowrap">banner-final.jpg</td><td>Not in any list, not a converted original, and no other name matches an image.</td><td><span class="pill stray">Not in the Media Library</span></td></tr>
+          <tr><td class="mono nowrap">style.css</td><td>Not an image.</td><td>Remembered for step 4</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="prose">
+      <p>The comparison also works the other way. <code>photo-150x150.jpg</code> and <code>photo-1024x683.jpg</code> are in #123's list but not in the folder, so they stay marked "not on disk". The summary reports them as files missing on disk.</p>
+      <p>At the end of step 1, every row in <code>wpmig_media_files</code> looks like this:</p>
+    </div>
+    <pre class="sample">id 4812   attachment_id 123   rel 2024/05/photo-300x200.jpg   role size   size_name medium
+          rel_hash sha256(path)   rel_hash_ci sha256(lowercase path)   bytes 18 220   on_disk 1
+<span class="c">… and for a file not in the Media Library:</span>
+id 4890   attachment_id 0     rel 2024/05/banner-final.jpg    role unregistered   bytes 412 337   on_disk 1</pre>
+  </section>
+
+  <!-- Step 2 -->
+  <section id="step-2">
+    <header class="prose">
+      <span class="eyebrow">Step 2</span>
+      <h2>Find image URLs in the database</h2>
+      <p>Most uses of an image are its URL written into content or settings: an <code>&lt;img&gt;</code> tag in a post, a background image in a page builder's settings, a logo URL in a theme option. Step 2 searches every table for them.</p>
+    </header>
+    <div class="prose">
+      <ol>
+        <li><strong>Find the tables.</strong> Every table that starts with the site's prefix (<code>wp_</code>), has at least one text column (<code>CHAR</code>, <code>VARCHAR</code>, <code>TEXT</code>, <code>JSON</code>) and has a single-column primary key. The plugin's own tables, tables excluded in Settings and, on multisite, other sites' tables are left out. In <code>wp_posts</code>, columns that never hold content (<code>guid</code>, title, slug, status…) are skipped.</li>
+        <li><strong>Pre-filter in SQL.</strong> Reading every row would be slow, so the query only returns rows where a text column contains the last part of the uploads path (usually <code>uploads</code>). It reads 100 rows at a time and continues after the last primary key it saw (<code>WHERE ID &gt; last ORDER BY ID</code>), which stays fast on large tables.</li>
+        <li><strong>Find URLs in each value.</strong> A regular expression looks for the uploads path followed by a file name with an image extension. It recognizes the URL in every form WordPress data uses: plain (<code>/wp-content/uploads/…</code>), JSON-escaped (<code>\/wp-content\/uploads\/…</code>, used by blocks and page builders), double-escaped, URL-encoded (<code>%2Fwp-content%2Fuploads…</code>) and with <code>é</code>-style characters. Serialized PHP data is read as text, never unserialized.</li>
+        <li><strong>Check the host.</strong> A full URL only counts when its host is this site (with or without <code>www</code>), a configured CDN, or an allowed host. A link to another website that happens to have the same path is ignored. Relative URLs always count.</li>
+        <li><strong>Look up the file.</strong> The part after <code>uploads/</code> (for example <code>2024/05/photo-300x200.jpg</code>) is looked up in <code>wpmig_media_files</code> by its hash. If it is not there, the scan tries the full-size name (<code>photo.jpg</code>) the same way as in step 1, so a URL to a size that no longer exists still counts for its image.</li>
+        <li><strong>Record the use.</strong> One row in <code>wpmig_usage</code> per file and place, with the table, row and column, what it belongs to (post #45, option <code>theme_mods_astra</code>…) and the status of that place (live, draft, trash…).</li>
+      </ol>
+      <p>An image's own records never count as a use: its <code>_wp_attached_file</code>, metadata, backup sizes and alt text are skipped, and a reference from the attachment's own post row is ignored.</p>
+    </div>
+    <figure>
+      <div class="diagram">
+        <svg viewBox="0 0 960 320" role="img" aria-label="Two lanes. By URL: a URL found in a database cell is read as a path, decoded, and looked up in wpmig_media_files to find the file and its image; if not found, the full-size name is tried. By ID: an ID found in a meta value, a class or a block is matched by a rule and checked against the inventory. Both lanes write a row to wpmig_usage.">
+          <defs>
+            <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+          </defs>
+          <text class="th" x="20" y="30">BY URL (STEP 2)</text>
+          <text class="th" x="20" y="192">BY ID (STEP 3)</text>
+
+          <rect class="b" x="20" y="42" width="200" height="98" rx="8"/>
+          <text class="tb" x="34" y="66">Found in a cell</text>
+          <text class="tm" x="34" y="88">wp_posts.post_content</text>
+          <text class="tm" x="34" y="106">…/uploads/2024/05/</text>
+          <text class="tm" x="34" y="124">photo-300x200.jpg</text>
+          <rect class="b" x="252" y="42" width="200" height="98" rx="8"/>
+          <text class="tb" x="266" y="66">Read as a path</text>
+          <text class="ts" x="266" y="88">host must be this site</text>
+          <text class="ts" x="266" y="106">JSON and URL encoding undone</text>
+          <text class="tm" x="266" y="124">2024/05/photo-300x200.jpg</text>
+          <rect class="b" x="484" y="42" width="200" height="98" rx="8"/>
+          <text class="tb" x="498" y="66">Look up the file</text>
+          <text class="tm" x="498" y="88">wpmig_media_files</text>
+          <text class="ts" x="498" y="106">by path → file #4812</text>
+          <text class="ts" x="498" y="124">size "medium" of image #123</text>
+          <line class="ar-dash" x1="584" y1="140" x2="584" y2="150"/>
+          <text class="ts" x="498" y="164">not found? try the full-size name</text>
+          <text class="tm" x="498" y="180">photo.jpg (old size or edit)</text>
+
+          <rect class="b" x="20" y="204" width="200" height="98" rx="8"/>
+          <text class="tb" x="34" y="228">Found in a value</text>
+          <text class="tm" x="34" y="250">_thumbnail_id = 123</text>
+          <text class="tm" x="34" y="268">class="wp-image-123"</text>
+          <text class="tm" x="34" y="286">wp:image {"id":123}</text>
+          <rect class="b" x="252" y="204" width="200" height="98" rx="8"/>
+          <text class="tb" x="266" y="228">Matched by a rule</text>
+          <text class="ts" x="266" y="250">featured image, block, shortcode,</text>
+          <text class="ts" x="266" y="268">widget, logo, theme setting,</text>
+          <text class="ts" x="266" y="286">ACF, Yoast, Rank Math, WooCommerce</text>
+          <rect class="b" x="484" y="204" width="200" height="98" rx="8"/>
+          <text class="tb" x="498" y="228">Check the ID</text>
+          <text class="ts" x="498" y="250">is #123 an image in the</text>
+          <text class="ts" x="498" y="268">inventory? If not (a post, a</text>
+          <text class="ts" x="498" y="286">PDF, any other number): ignored</text>
+
+          <rect class="b-store" x="730" y="42" width="210" height="260" rx="8"/>
+          <text class="tmb" x="746" y="68">wpmig_usage row</text>
+          <text class="ts" x="746" y="96">image</text>
+          <text class="tm" x="800" y="96">123</text>
+          <text class="ts" x="746" y="120">file</text>
+          <text class="tm" x="800" y="120">4812 (URL only)</text>
+          <text class="ts" x="746" y="144">how</text>
+          <text class="tm" x="800" y="144">url · block ·</text>
+          <text class="tm" x="800" y="160">featured_image</text>
+          <text class="ts" x="746" y="184">where</text>
+          <text class="tm" x="800" y="184">wp_posts #45</text>
+          <text class="tm" x="800" y="200">post_content</text>
+          <text class="ts" x="746" y="224">status</text>
+          <text class="tm" x="800" y="224">live</text>
+          <text class="ts" x="746" y="246">of the place:</text>
+          <text class="ts" x="746" y="262">published, so it counts</text>
+          <text class="ts" x="746" y="278">as a real use</text>
+
+          <line class="ar" x1="220" y1="91" x2="248" y2="91" marker-end="url(#a2)"/>
+          <line class="ar" x1="452" y1="91" x2="480" y2="91" marker-end="url(#a2)"/>
+          <line class="ar" x1="684" y1="91" x2="726" y2="91" marker-end="url(#a2)"/>
+          <text class="ts" x="705" y="83" text-anchor="middle">writes</text>
+          <line class="ar" x1="220" y1="253" x2="248" y2="253" marker-end="url(#a2)"/>
+          <line class="ar" x1="452" y1="253" x2="480" y2="253" marker-end="url(#a2)"/>
+          <line class="ar" x1="684" y1="253" x2="726" y2="253" marker-end="url(#a2)"/>
+          <text class="ts" x="705" y="245" text-anchor="middle">writes</text>
+        </svg>
+      </div>
+      <figcaption>A URL is matched to the exact file, so the scan knows which size is used. An ID stands for the whole image. Files not in the Media Library have no ID, so they can only be found by URL.</figcaption>
+    </figure>
+  </section>
+
+  <!-- Step 3 -->
+  <section id="step-3">
+    <header class="prose">
+      <span class="eyebrow">Step 3</span>
+      <h2>Find image IDs in the database</h2>
+      <p>Many uses never write the URL at all. A featured image is stored as <code>_thumbnail_id = 123</code>; the site logo is <code>custom_logo = 123</code> inside the theme settings. Searching for URLs would miss these, so step 3 looks for IDs in places known to hold them. Searching every number in the database would match unrelated numbers, so it only uses specific rules.</p>
+    </header>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">Where</th><th scope="col">What the rule reads</th><th scope="col">Example</th></tr></thead>
+        <tbody>
+          <tr><td class="mono nowrap">wp_postmeta</td><td>Featured images, WooCommerce product galleries, Elementor image objects, Yoast and Rank Math social images</td><td class="mono">_thumbnail_id = 123<br>_product_image_gallery = 12,15,18</td></tr>
+          <tr><td class="mono nowrap">wp_posts.post_content</td><td>Image classes, block attributes (core image, cover, gallery, media &amp; text, and image fields of other blocks), ACF blocks, shortcodes</td><td class="mono">class="wp-image-123"<br>&lt;!-- wp:image {"id":123} --&gt;<br>[gallery ids="12,15"]</td></tr>
+          <tr><td class="mono nowrap">wp_options</td><td>Site icon, site logo, theme settings, image and gallery widgets, block widgets, Yoast settings, WooCommerce placeholder</td><td class="mono">site_icon = 123<br>theme_mods_astra → custom_logo: 123</td></tr>
+          <tr><td class="mono nowrap">wp_termmeta</td><td>Category images (WooCommerce)</td><td class="mono">thumbnail_id = 123</td></tr>
+          <tr><td class="mono nowrap">wp_usermeta</td><td>Local avatars</td><td class="mono">simple_local_avatar → media_id: 123</td></tr>
+          <tr><td class="nowrap">ACF fields (all meta tables and options)</td><td>A value whose sibling row <code>_name</code> holds an ACF field key of type image, gallery or file</td><td class="mono">hero_image = 123<br>_hero_image = field_6a1f…</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="prose">
+      <p>Every ID found is checked against the inventory: only IDs of image attachments count. An ID that turns out to be a post, a PDF or any other number is dropped. Developers can add rules with the <code>wpmig_usage_id_rules</code> filter.</p>
+    </div>
+  </section>
+
+  <!-- Step 4 -->
+  <section id="step-4">
+    <header class="prose">
+      <span class="eyebrow">Step 4</span>
+      <h2>Scan theme, plugin and CSS files</h2>
+      <p>Images can also be used from code: a theme's <code>style.css</code> with a background image, a template with a hard-coded <code>&lt;img&gt;</code>, or the CSS files that page builders generate. Step 4 opens these files on disk and reads them.</p>
+    </header>
+    <div class="two-col">
+      <div class="note key">
+        <h3>Theme and plugin folders</h3>
+        <ul>
+          <li>Each theme folder, each plugin folder and <code>mu-plugins</code>. WebP Migrator's own folder is skipped.</li>
+          <li>Files ending in <code>.php</code>, <code>.css</code>, <code>.scss</code>, <code>.less</code>, <code>.js</code>, <code>.mjs</code>, <code>.json</code>, <code>.html</code>, <code>.htm</code> or <code>.twig</code>, up to 3 MB each. <code>node_modules</code>, <code>.git</code>, <code>.svn</code> and links are skipped.</li>
+          <li>Active themes (the child theme and its parent), active plugins and <code>mu-plugins</code> count as <strong>live</strong>. Installed but inactive themes and plugins count as <strong>inactive</strong>.</li>
+          <li>Can be switched off with "Scan theme and plugin files" in Settings.</li>
+        </ul>
+      </div>
+      <div class="note key">
+        <h3>CSS files in uploads</h3>
+        <ul>
+          <li>The CSS files remembered during the folder walk in step 1 (up to 2,000), for example <code>uploads/elementor/css/post-45.css</code>.</li>
+          <li>These are generated caches, so a use there counts as <strong>cache</strong>. The real use is normally also in the database (the builder's settings), where step 2 finds it.</li>
+          <li>Always scanned, even when theme and plugin files are switched off.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="prose">
+      <p>Each file is read line by line with the same URL matcher as step 2, so the same encodings and host rules apply. For a use, the record stores the file (for example <code>themes/astra-child/style.css</code>) and up to ten line numbers, so you can open the file at the right place:</p>
+    </div>
+    <pre class="sample"><span class="c">themes/astra-child/style.css, line 42</span>
+.hero { background-image: url(<span class="k">/wp-content/uploads/2024/05/photo-1024x683.jpg</span>); }
+<span class="c">→ file photo-1024x683.jpg → image #123 → use recorded, place: theme file (live)</span></pre>
+    <div class="prose">
+      <p>Code that builds the URL at run time, such as <code>wp_get_attachment_image( 123 )</code> with a number written in PHP, cannot be found this way. There is no URL in the file, and a bare number in code is not a reliable sign of an image.</p>
+    </div>
+  </section>
+
+  <!-- Step 5 -->
+  <section id="step-5">
+    <header class="prose">
+      <span class="eyebrow">Step 5</span>
+      <h2>Decide each image's status</h2>
+      <p>Steps 2 to 4 only collect uses. Step 5 groups them. A Media Library image is judged as a whole: if any of its files or its ID is used, the image and all its sizes count as used (see srcset above). A file not in the Media Library is judged on its own uses.</p>
+    </header>
+    <figure>
+      <div class="diagram">
+        <svg viewBox="0 0 960 250" role="img" aria-label="Decision: a Media Library image or a file not in the Media Library is first checked for a use in a live place; if yes it is Used. If not, it is checked for any other use in drafts, trashed posts, revisions, inactive themes or caches; if yes it is marked Only in drafts, trashed posts or caches. If no use at all, it is an Unused image, or an Unused file not in the Media Library.">
+          <defs>
+            <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+          </defs>
+          <rect class="b" x="20" y="30" width="220" height="58" rx="8"/>
+          <text class="tb" x="34" y="54">Media Library image</text>
+          <text class="ts" x="34" y="74">any of its files, or its ID</text>
+          <rect class="b" x="20" y="110" width="220" height="58" rx="8"/>
+          <text class="tb" x="34" y="134">File not in the Media Library</text>
+          <text class="ts" x="34" y="154">uses of that one file</text>
+          <rect class="b-step" x="300" y="60" width="200" height="78" rx="8"/>
+          <text class="tb" x="314" y="84">Used in a live place?</text>
+          <text class="ts" x="314" y="104">published content, settings,</text>
+          <text class="ts" x="314" y="120">terms, users, active theme</text>
+          <rect class="b-step" x="560" y="60" width="200" height="78" rx="8"/>
+          <text class="tb" x="574" y="84">Used anywhere else?</text>
+          <text class="ts" x="574" y="104">draft, trashed post, revision,</text>
+          <text class="ts" x="574" y="120">inactive theme, cache</text>
+          <rect class="b-used" x="300" y="182" width="200" height="48" rx="8"/>
+          <text class="tb c-used" x="400" y="211" text-anchor="middle">Used</text>
+          <rect class="b-weak" x="560" y="182" width="200" height="48" rx="8"/>
+          <text class="tb c-weak" x="660" y="203" text-anchor="middle">Only in drafts,</text>
+          <text class="tb c-weak" x="660" y="221" text-anchor="middle">trashed posts or caches</text>
+          <rect class="b-unused" x="808" y="30" width="140" height="58" rx="8"/>
+          <text class="tb c-unused" x="878" y="55" text-anchor="middle">Unused image</text>
+          <text class="ts" x="878" y="74" text-anchor="middle">in Media Library</text>
+          <rect class="b-stray" x="808" y="110" width="140" height="58" rx="8"/>
+          <text class="tb c-stray" x="878" y="135" text-anchor="middle">Unused file</text>
+          <text class="ts" x="878" y="154" text-anchor="middle">not in Media Library</text>
+          <polyline class="ar" points="240,59 270,59 270,84 296,84" marker-end="url(#a3)"/>
+          <polyline class="ar" points="240,139 270,139 270,114 296,114" marker-end="url(#a3)"/>
+          <line class="ar" x1="400" y1="138" x2="400" y2="178" marker-end="url(#a3)"/>
+          <text class="ts" x="408" y="163">yes</text>
+          <line class="ar" x1="500" y1="99" x2="556" y2="99" marker-end="url(#a3)"/>
+          <text class="ts" x="528" y="91" text-anchor="middle">no</text>
+          <line class="ar" x1="660" y1="138" x2="660" y2="178" marker-end="url(#a3)"/>
+          <text class="ts" x="668" y="163">yes</text>
+          <polyline class="ar" points="760,99 784,99 784,59 804,59" marker-end="url(#a3)"/>
+          <polyline class="ar" points="784,99 784,139 804,139" marker-end="url(#a3)"/>
+          <text class="ts" x="772" y="91" text-anchor="middle">no</text>
+        </svg>
+      </div>
+      <figcaption>A use in a draft or in a cache still shows up, but it does not make the image count as used: those places are not visible on the site now. The two starting points stay separate all the way: Media Library images and files not in the Media Library are counted, listed and removed as two groups that never overlap.</figcaption>
+    </figure>
+    <div class="prose">
+      <p>Each recorded use carries the status of its place:</p>
+    </div>
+    <dl class="contexts">
+      <dt><span class="pill used">live</span></dt>
+      <dd>Published, private or scheduled posts and pages, options, terms, users, approved comments, active themes and plugins, and other plugins' tables.</dd>
+      <dt><span class="pill weak">draft</span></dt>
+      <dd>Drafts and pending posts, and unapproved comments.</dd>
+      <dt><span class="pill weak">trash</span></dt>
+      <dd>Trashed posts, spam comments, and meta rows of posts that no longer exist.</dd>
+      <dt><span class="pill weak">revision</span></dt>
+      <dd>Post revisions (only when revisions are scanned in Settings).</dd>
+      <dt><span class="pill weak">inactive</span></dt>
+      <dd>Settings of themes that are not active (<code>theme_mods_<i>oldtheme</i></code>) and files of inactive themes and plugins.</dd>
+      <dt><span class="pill weak">cache</span></dt>
+      <dd>Transients, Elementor CSS caches, oEmbed caches, SEO and link indexes, logs, and CSS files that page builders generate in uploads.</dd>
+    </dl>
+    <div class="prose">
+      <p>The decision is a few SQL statements: group <code>wpmig_usage</code> by <code>attachment_id</code> (or by file for files not in the Media Library), take the highest status, count the distinct places, and add up the sizes of all files of each image. The summary is saved, and the rows of older scans are deleted, so only the latest completed scan is kept.</p>
+    </div>
+  </section>
+
+  <!-- Result -->
+  <section id="result">
+    <header class="prose">
+      <span class="eyebrow">Result</span>
+      <h2>Reading the result</h2>
+      <p>The Media usage page shows one table with a column per group. The numbers below are an example site.</p>
+    </header>
+    <div class="table-wrap">
+      <table class="compact">
+        <thead><tr><th scope="col"></th><th scope="col" class="num">Media Library images</th><th scope="col" class="num">Files not in the Media Library</th></tr></thead>
+        <tbody>
+          <tr class="total"><th scope="row">Total</th><td class="num">2,543</td><td class="num">230</td></tr>
+          <tr><th scope="row"><span class="pill used">Used</span></th><td class="num">1,883</td><td class="num">4</td></tr>
+          <tr><th scope="row"><span class="pill weak">Only in drafts, trashed posts or caches</span></th><td class="num">13</td><td class="num">0</td></tr>
+          <tr><th scope="row"><span class="pill unused">Unused</span></th><td class="num">647 · 615.3 MB</td><td class="num">226 · 56.3 MB</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="two-col">
+      <div class="note key">
+        <h3>Media Library images column</h3>
+        <p>Counts attachments. Each image counts once, with all its sizes and linked files (old sizes, kept originals). Used + only in drafts + unused = total.</p>
+      </div>
+      <div class="note key">
+        <h3>Files not in the Media Library column</h3>
+        <p>Counts single files from part C of step 1 that no attachment owns. They have no row of their own in <code>wp_posts</code> or <code>wp_postmeta</code>, but steps 2 and 4 still search for their URL. The 4 "used" ones are referenced somewhere, for example an image URL typed into a post. They are never part of the Media Library column.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Plugin schema -->
+  <section id="schema">
+    <header class="prose">
+      <span class="eyebrow">Schema</span>
+      <h2>Plugin database tables: structure and columns</h2>
+      <p>The plugin creates nine tables. Their names are the site's table prefix plus <code>wpmig_</code>, for example <code>wp_wpmig_runs</code>. They are created when the plugin is activated and updated automatically on the first page load after a plugin update, using WordPress's <code>dbDelta()</code>, which adds new tables and columns without losing data. On multisite each site has its own set. They are dropped only when the plugin is deleted with "Delete data on uninstall" switched on in Settings.</p>
+      <p>The tables fall into three groups: the WebP migration (<span class="badge mig">migration</span>), the media usage scan and removal (<span class="badge use">media usage</span>), and two shared by both (<span class="badge all">shared</span>). Dates are stored in UTC. All paths are relative to the uploads folder; the plugin never stores absolute server paths.</p>
+    </header>
+
+    <figure>
+      <div class="diagram">
+        <svg viewBox="0 0 960 330" role="img" aria-label="Table relationships: every table except wpmig_runs stores a run_id or scan_id that points to wpmig_runs. wpmig_files points to wpmig_items through item_id. wpmig_usage points to wpmig_media_files through file_id. attachment_id columns point to the image's row in wp_posts.">
+          <defs>
+            <marker id="a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+          </defs>
+          <rect class="b-step" x="400" y="20" width="160" height="56" rx="8"/>
+          <text class="tmb" x="480" y="44" text-anchor="middle">wpmig_runs</text>
+          <text class="ts" x="480" y="63" text-anchor="middle">one row per background job</text>
+
+          <line class="ar" x1="480" y1="76" x2="480" y2="108"/>
+          <line class="ar" x1="90" y1="108" x2="870" y2="108"/>
+          <text class="ts" x="96" y="100">run_id</text>
+          <text class="ts" x="650" y="100">scan_id / run_id</text>
+
+          <line class="ar" x1="90" y1="108" x2="90" y2="131" marker-end="url(#a5)"/>
+          <line class="ar" x1="246" y1="108" x2="246" y2="131" marker-end="url(#a5)"/>
+          <line class="ar" x1="402" y1="108" x2="402" y2="131" marker-end="url(#a5)"/>
+          <line class="ar" x1="558" y1="108" x2="558" y2="131" marker-end="url(#a5)"/>
+          <line class="ar" x1="714" y1="108" x2="714" y2="131" marker-end="url(#a5)"/>
+          <line class="ar" x1="870" y1="108" x2="870" y2="131" marker-end="url(#a5)"/>
+
+          <rect class="b" x="20" y="135" width="140" height="58" rx="8"/>
+          <text class="tmb" x="90" y="158" text-anchor="middle">wpmig_items</text>
+          <text class="ts" x="90" y="177" text-anchor="middle">one per image</text>
+          <rect class="b" x="176" y="135" width="140" height="58" rx="8"/>
+          <text class="tmb" x="246" y="158" text-anchor="middle">wpmig_changes</text>
+          <text class="ts" x="246" y="177" text-anchor="middle">one per rewritten cell</text>
+          <rect class="b" x="332" y="135" width="140" height="58" rx="8"/>
+          <text class="tmb" x="402" y="158" text-anchor="middle">wpmig_findings</text>
+          <text class="ts" x="402" y="177" text-anchor="middle">report entries</text>
+          <rect class="b" x="488" y="135" width="140" height="58" rx="8"/>
+          <text class="tmb" x="558" y="158" text-anchor="middle">wpmig_log</text>
+          <text class="ts" x="558" y="177" text-anchor="middle">log entries</text>
+          <rect class="b" x="644" y="135" width="140" height="58" rx="8"/>
+          <text class="tmb" x="714" y="158" text-anchor="middle">wpmig_media_files</text>
+          <text class="ts" x="714" y="177" text-anchor="middle">one per image file</text>
+          <rect class="b" x="800" y="135" width="140" height="58" rx="8"/>
+          <text class="tmb" x="870" y="158" text-anchor="middle">wpmig_removed</text>
+          <text class="ts" x="870" y="177" text-anchor="middle">removed files</text>
+
+          <rect class="b" x="20" y="250" width="140" height="58" rx="8"/>
+          <text class="tmb" x="90" y="273" text-anchor="middle">wpmig_files</text>
+          <text class="ts" x="90" y="292" text-anchor="middle">one per converted file</text>
+          <rect class="b" x="644" y="250" width="140" height="58" rx="8"/>
+          <text class="tmb" x="714" y="273" text-anchor="middle">wpmig_usage</text>
+          <text class="ts" x="714" y="292" text-anchor="middle">one per place of use</text>
+
+          <line class="ar" x1="90" y1="246" x2="90" y2="197" marker-end="url(#a5)"/>
+          <text class="ts" x="98" y="226">item_id</text>
+          <line class="ar" x1="714" y1="246" x2="714" y2="197" marker-end="url(#a5)"/>
+          <text class="ts" x="722" y="226">file_id</text>
+
+          <rect class="b-store" x="330" y="250" width="300" height="58" rx="8"/>
+          <text class="tmb" x="480" y="273" text-anchor="middle">wp_posts (WordPress)</text>
+          <text class="ts" x="480" y="292" text-anchor="middle">attachment_id in six tables = the image's ID</text>
+          <line class="ar-dash" x1="160" y1="279" x2="326" y2="279" marker-end="url(#a5)"/>
+          <line class="ar-dash" x1="644" y1="279" x2="634" y2="279" marker-end="url(#a5)"/>
+          <text class="ts" x="243" y="271" text-anchor="middle">attachment_id</text>
+
+          <text class="th" x="176" y="226">MIGRATION</text>
+          <text class="th" x="852" y="226">MEDIA USAGE</text>
+        </svg>
+      </div>
+      <figcaption>Arrows point from a column to the row it refers to. MySQL foreign keys are not declared (WordPress does not use them); the plugin keeps these links in its own code. <code>wpmig_media_files</code> and <code>wpmig_usage</code> call the run ID <code>scan_id</code>, because the run is a scan.</figcaption>
+    </figure>
+
+    <nav class="schema-index" aria-label="Plugin tables">
+      <a class="pill neutral" href="#t-runs">wpmig_runs</a>
+      <a class="pill neutral" href="#t-log">wpmig_log</a>
+      <a class="pill neutral" href="#t-items">wpmig_items</a>
+      <a class="pill neutral" href="#t-files">wpmig_files</a>
+      <a class="pill neutral" href="#t-changes">wpmig_changes</a>
+      <a class="pill neutral" href="#t-findings">wpmig_findings</a>
+      <a class="pill neutral" href="#t-media-files">wpmig_media_files</a>
+      <a class="pill neutral" href="#t-usage">wpmig_usage</a>
+      <a class="pill neutral" href="#t-removed">wpmig_removed</a>
+      <a class="pill neutral" href="#t-options">options in wp_options</a>
+    </nav>
+
+    <!-- runs -->
+    <div class="schema-table" id="t-runs">
+      <h3><code>wpmig_runs</code> <span class="badge all">shared</span></h3>
+      <p class="prose">One row per background job: a migration, a rollback, a media usage scan, a removal of unused images, or a restore of removed images. The job's progress lives here, so it can stop after any batch and continue later.</p>
+      <div class="schema-meta"><span><strong>Rows:</strong> one per job, kept as history</span><span><strong>Indexes:</strong> primary key <code>id</code>; <code>status</code></span></div>
+      <div class="table-wrap"><table class="cols">
+        <thead><tr><th scope="col">Column</th><th scope="col">Type</th><th scope="col">What it stores</th></tr></thead>
+        <tbody>
+          <tr><td class="key">id</td><td>bigint, auto</td><td>The run number shown in the UI ("Run #12"). Other tables point here with <code>run_id</code> or <code>scan_id</code>.</td></tr>
+          <tr><td>type</td><td>varchar(20)</td><td><code>migrate</code>, <code>rollback</code>, <code>usage</code> (scan), <code>cleanup</code> (move unused to the plugin Trash) or <code>cleanup_restore</code>.</td></tr>
+          <tr><td>status</td><td>varchar(20)</td><td><code>running</code>, <code>paused</code>, <code>awaiting</code> (waiting for a click, such as "Apply replacements"), <code>completed</code>, <code>cancelled</code> or <code>failed</code>. Only one run may be running, paused or awaiting at a time.</td></tr>
+          <tr><td>step</td><td>varchar(32)</td><td>The current step. Migration: <code>scan</code>, <code>convert</code>, <code>preview</code>, <code>replace</code>, <code>caches</code>, <code>verify</code>, <code>trash</code>. Rollback: <code>restore_files</code>, <code>reverse_replace</code>, <code>caches</code>, <code>cleanup</code>. Usage scan: <code>inventory</code>, <code>db_urls</code>, <code>db_ids</code>, <code>code</code>, <code>summarize</code>. Removal: <code>remove</code>; restore: <code>restore_removed</code>. <code>done</code> when finished.</td></tr>
+          <tr><td>auto_continue</td><td>tinyint(1)</td><td>1 when a migration should apply replacements after the preview without waiting for a click.</td></tr>
+          <tr><td>state</td><td>longtext (JSON)</td><td>Progress of each step: cursors (last ID or folder handled), counters, and inputs such as the selected image IDs. Read and saved after every batch; this is what makes runs resumable.</td></tr>
+          <tr><td>message</td><td>text</td><td>The last message for the user, for example "Review the preview, then apply the replacements."</td></tr>
+          <tr><td>created_by</td><td>bigint</td><td>ID of the WordPress user who started the run (from <code>wp_users</code>).</td></tr>
+          <tr><td>created_at, updated_at, finished_at</td><td>datetime</td><td>When the run started, last saved progress, and ended (completed, cancelled or failed).</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <!-- log -->
+    <div class="schema-table" id="t-log">
+      <h3><code>wpmig_log</code> <span class="badge all">shared</span></h3>
+      <p class="prose">Everything the plugin reports while working: the live log on the run pages and the Logs page.</p>
+      <div class="schema-meta"><span><strong>Rows:</strong> one per log entry</span><span><strong>Indexes:</strong> <code>run_id</code>, <code>level</code>, <code>created_at</code></span></div>
+      <div class="table-wrap"><table class="cols">
+        <thead><tr><th scope="col">Column</th><th scope="col">Type</th><th scope="col">What it stores</th></tr></thead>
+        <tbody>
+          <tr><td class="key">id</td><td>bigint, auto</td><td>Entry number. The live log asks for entries after the last ID it has.</td></tr>
+          <tr><td>run_id</td><td>bigint</td><td>The run the entry belongs to (0 for events outside a run, such as converting a new upload).</td></tr>
+          <tr><td>attachment_id</td><td>bigint</td><td>The image the entry is about, or 0.</td></tr>
+          <tr><td>level</td><td>varchar(10)</td><td><code>info</code>, <code>warning</code> or <code>error</code>.</td></tr>
+          <tr><td>event</td><td>varchar(64)</td><td>A fixed code for the kind of event, for example <code>run_started</code>, <code>usage_inventory_done</code>, <code>cleanup_failed</code>.</td></tr>
+          <tr><td>message</td><td>text</td><td>The readable message, with server paths removed.</td></tr>
+          <tr><td>context</td><td>text (JSON)</td><td>Extra data for the event, for example counts per status.</td></tr>
+          <tr><td>created_at</td><td>datetime</td><td>When it was logged.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <!-- items -->
+    <div class="schema-table" id="t-items">
+      <h3><code>wpmig_items</code> <span class="badge mig">migration</span></h3>
+      <p class="prose">The migration's state for each Media Library image it has seen: whether it was converted, why it was skipped, and what is needed to roll it back.</p>
+      <div class="schema-meta"><span><strong>Rows:</strong> one per image (unique per <code>attachment_id</code>)</span><span><strong>Indexes:</strong> unique <code>attachment_id</code>; <code>(run_id, status)</code>; <code>status</code></span></div>
+      <div class="table-wrap"><table class="cols">
+        <thead><tr><th scope="col">Column</th><th scope="col">Type</th><th scope="col">What it stores</th></tr></thead>
+        <tbody>
+          <tr><td class="key">id</td><td>bigint, auto</td><td>Item number. <code>wpmig_files.item_id</code> points here.</td></tr>
+          <tr><td>attachment_id</td><td>bigint, unique</td><td>The image's ID in <code>wp_posts</code>.</td></tr>
+          <tr><td>run_id</td><td>bigint</td><td>The run that last handled the image.</td></tr>
+          <tr><td>status</td><td>varchar(20)</td><td><code>pending</code>, <code>converted</code>, <code>replaced</code> (references rewritten), <code>verified</code>, <code>needs_review</code> (old references remain), <code>trashed</code> (originals in the plugin Trash), <code>purged</code> (originals deleted), <code>skipped</code>, <code>failed</code>, <code>excluded</code> (by the user), <code>rolling_back</code>, <code>restored</code>.</td></tr>
+          <tr><td>reason</td><td>varchar(64)</td><td>Why it was skipped or failed, as a code: <code>animated_gif</code>, <code>too_large_dimensions</code>, <code>missing</code>, <code>offloaded</code>, <code>larger</code> (WebP would be bigger), <code>validation</code>, <code>crashed</code>…</td></tr>
+          <tr><td>reason_detail</td><td>varchar(255)</td><td>Extra text for the reason, such as an error message.</td></tr>
+          <tr><td>original_mime, new_mime</td><td>varchar(100)</td><td>The type before conversion (<code>image/jpeg</code>) and after (<code>image/webp</code>).</td></tr>
+          <tr><td>bytes_before, bytes_after</td><td>bigint</td><td>Total size of all the image's files before and after conversion; the dashboard's "space saved".</td></tr>
+          <tr><td>remaining_refs</td><td>int</td><td>How many old references the verify step still found; above 0 means <code>needs_review</code>.</td></tr>
+          <tr><td>force_trash</td><td>tinyint(1)</td><td>1 when the user chose to move the originals to the plugin Trash despite remaining references.</td></tr>
+          <tr><td>attempts</td><td>tinyint</td><td>Conversion attempts. After 3 the image is marked failed with reason <code>crashed</code>, so an image that kills PHP cannot stop the run forever.</td></tr>
+          <tr><td>snapshot</td><td>longtext (JSON)</td><td>A copy of the image's type and its <code>_wp_attached_file</code>, <code>_wp_attachment_metadata</code> and <code>_wp_attachment_backup_sizes</code> rows from before conversion (values base64-encoded). Rollback writes them back.</td></tr>
+          <tr><td>created_at, updated_at</td><td>datetime</td><td>When the row was added and last changed.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <!-- files -->
+    <div class="schema-table" id="t-files">
+      <h3><code>wpmig_files</code> <span class="badge mig">migration</span></h3>
+      <p class="prose">Every file the migration converted, as an old path → new path pair. Replacing references, the 301 redirects from old URLs, the plugin Trash for originals and rollback all work from this table.</p>
+      <div class="schema-meta"><span><strong>Rows:</strong> one per converted file (an image with 6 sizes has about 7)</span><span><strong>Indexes:</strong> <code>item_id</code>, <code>(run_id, status)</code>, <code>attachment_id</code>, and each of the four hash columns</span></div>
+      <div class="table-wrap"><table class="cols">
+        <thead><tr><th scope="col">Column</th><th scope="col">Type</th><th scope="col">What it stores</th></tr></thead>
+        <tbody>
+          <tr><td class="key">id</td><td>bigint, auto</td><td>File row number.</td></tr>
+          <tr><td>item_id</td><td>bigint</td><td>The <code>wpmig_items</code> row of the image (0 for files converted on upload).</td></tr>
+          <tr><td>run_id</td><td>bigint</td><td>The run that converted it (0 for files converted on upload).</td></tr>
+          <tr><td>attachment_id</td><td>bigint</td><td>The image's ID in <code>wp_posts</code>.</td></tr>
+          <tr><td>kind</td><td>text</td><td>Which file of the image it is: <code>main</code>, <code>original</code>, <code>size:medium</code>, <code>backup:full-orig</code> or <code>upload</code>. Comma-separated when one file plays several roles.</td></tr>
+          <tr><td>old_rel, new_rel</td><td>varchar(1024)</td><td>The original path (<code>2024/05/photo.jpg</code>) and the WebP path (<code>2024/05/photo.webp</code>).</td></tr>
+          <tr><td>old_hash, old_hash_ci, new_hash, new_hash_ci</td><td>char(64)</td><td>SHA-256 of each path, exact and lower-case. Paths can be 1,024 characters, too long to index well, so lookups use these fixed-length hashes.</td></tr>
+          <tr><td>old_bytes, new_bytes</td><td>bigint</td><td>Size of the original and of the WebP file.</td></tr>
+          <tr><td>status</td><td>varchar(20)</td><td><code>pending</code>, <code>missing</code> (original not on disk), <code>converted</code>, <code>failed</code>, <code>trashed</code> (original in the plugin Trash), <code>purged</code> (original deleted for good), <code>restored</code> (rolled back).</td></tr>
+          <tr><td>error</td><td>varchar(255)</td><td>Why a file failed or was purged early, for example <code>original_missing</code>.</td></tr>
+          <tr><td>created_by_plugin</td><td>tinyint(1)</td><td>1 when the plugin wrote the WebP file. Only those files are deleted on rollback and served by the redirects.</td></tr>
+          <tr><td>trash_rel</td><td>varchar(1100)</td><td>Where the original is inside the plugin Trash folder: <code>&lt;run id&gt;/2024/05/photo.jpg</code>.</td></tr>
+          <tr><td>trashed_at</td><td>datetime</td><td>When the original went to the plugin Trash; the retention period counts from here.</td></tr>
+          <tr><td>created_at, updated_at</td><td>datetime</td><td>When the row was added and last changed.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <!-- changes -->
+    <div class="schema-table" id="t-changes">
+      <h3><code>wpmig_changes</code> <span class="badge mig">migration</span></h3>
+      <p class="prose">An audit trail of every database cell the migration or a rollback rewrote. It records where, never the content itself.</p>
+      <div class="schema-meta"><span><strong>Rows:</strong> one per changed cell</span><span><strong>Indexes:</strong> <code>run_id</code></span></div>
+      <div class="table-wrap"><table class="cols">
+        <thead><tr><th scope="col">Column</th><th scope="col">Type</th><th scope="col">What it stores</th></tr></thead>
+        <tbody>
+          <tr><td class="key">id</td><td>bigint, auto</td><td>Change number.</td></tr>
+          <tr><td>run_id</td><td>bigint</td><td>The run that made the change.</td></tr>
+          <tr><td>direction</td><td>varchar(10)</td><td><code>forward</code> (old URL → WebP URL) or <code>reverse</code> (rollback).</td></tr>
+          <tr><td>table_name, pk_column, pk_value, column_name</td><td>varchar</td><td>The exact cell: table, the name and value of its primary key, and the column. For example <code>wp_posts</code> / <code>ID</code> / <code>45</code> / <code>post_content</code>.</td></tr>
+          <tr><td>replacements</td><td>int</td><td>How many URLs were replaced in that cell.</td></tr>
+          <tr><td>created_at</td><td>datetime</td><td>When it was written.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <!-- findings -->
+    <div class="schema-table" id="t-findings">
+      <h3><code>wpmig_findings</code> <span class="badge mig">migration</span></h3>
+      <p class="prose">The entries on the Reports page: things the migration found but did not or could not change.</p>
+      <div class="schema-meta"><span><strong>Rows:</strong> one per finding, at most 20,000 per run and type</span><span><strong>Indexes:</strong> <code>(run_id, type)</code>, <code>(type, status)</code>, <code>attachment_id</code></span></div>
+      <div class="table-wrap"><table class="cols">
+        <thead><tr><th scope="col">Column</th><th scope="col">Type</th><th scope="col">What it stores</th></tr></thead>
+        <tbody>
+          <tr><td class="key">id</td><td>bigint, auto</td><td>Finding number.</td></tr>
+          <tr><td>run_id</td><td>bigint</td><td>The run that found it.</td></tr>
+          <tr><td>type</td><td>varchar(32)</td><td><code>remaining_ref</code> (old reference still there), <code>foreign_host</code> (URL on another domain), <code>file_ref</code> (theme or plugin file mentions an old path), <code>orphan</code> (old orphaned-files report), <code>unchangeable</code>, <code>encoded</code> (base64 data), <code>conflict</code> (row changed during the run), <code>no_pk</code> (table not scanned).</td></tr>
+          <tr><td>status</td><td>varchar(20)</td><td><code>open</code> or <code>dismissed</code> by the user.</td></tr>
+          <tr><td>attachment_id</td><td>bigint</td><td>The image it is about, or 0.</td></tr>
+          <tr><td>table_name, pk_value, column_name</td><td>varchar</td><td>Where in the database it is.</td></tr>
+          <tr><td>object_type, object_id, object_ref</td><td>varchar, bigint, varchar(1024)</td><td>What that place belongs to, for the edit link: <code>post</code> #45, a <code>term</code>, a <code>user</code>, an <code>option</code> name, a theme <code>file</code> path…</td></tr>
+          <tr><td>detail</td><td>varchar(255)</td><td>Extra information: the foreign host, issue codes, line numbers.</td></tr>
+          <tr><td>count</td><td>int</td><td>How many references the finding covers.</td></tr>
+          <tr><td>created_at</td><td>datetime</td><td>When it was recorded.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <!-- media files -->
+    <div class="schema-table" id="t-media-files">
+      <h3><code>wpmig_media_files</code> <span class="badge use">media usage</span></h3>
+      <p class="prose">The file inventory built in step 1, and the final status of each image. Only the latest completed scan is kept; rows of older or cancelled scans are deleted.</p>
+      <div class="schema-meta"><span><strong>Rows:</strong> one per image file found in the database or on disk</span><span><strong>Indexes:</strong> <code>(scan_id, rel_hash)</code>, <code>(scan_id, rel_hash_ci)</code>, <code>(scan_id, attachment_id)</code>, <code>(scan_id, is_primary, status)</code></span></div>
+      <div class="table-wrap"><table class="cols">
+        <thead><tr><th scope="col">Column</th><th scope="col">Type</th><th scope="col">What it stores</th></tr></thead>
+        <tbody>
+          <tr><td class="key">id</td><td>bigint, auto</td><td>File number. <code>wpmig_usage.file_id</code> points here; the lists and CLI call it the file ID.</td></tr>
+          <tr><td>scan_id</td><td>bigint</td><td>The scan run (<code>wpmig_runs.id</code>) this row belongs to.</td></tr>
+          <tr><td>attachment_id</td><td>bigint</td><td>The image the file belongs to, or <strong>0 for a file not in the Media Library</strong>.</td></tr>
+          <tr><td>rel</td><td>varchar(1024)</td><td>The path relative to uploads, for example <code>2024/05/photo-300x200.jpg</code>.</td></tr>
+          <tr><td>rel_hash, rel_hash_ci</td><td>char(64)</td><td>SHA-256 of the path, exact and lower-case, used to look up a URL's path quickly in steps 1, 2 and 4.</td></tr>
+          <tr><td>role</td><td>varchar(20)</td><td><code>main</code>, <code>original</code> (before scaling), <code>size</code>, <code>backup</code> (edit backup), <code>extra_size</code> (old size or edit not in the metadata), <code>webp_original</code> (original kept after conversion) or <code>unregistered</code> (not in the Media Library).</td></tr>
+          <tr><td>size_name</td><td>varchar(64)</td><td>For sizes and backups: the size name, for example <code>medium</code> or <code>full-orig</code>.</td></tr>
+          <tr><td>bytes</td><td>bigint</td><td>File size on disk (0 when missing).</td></tr>
+          <tr><td>on_disk</td><td>tinyint(1)</td><td>1 when the folder walk found the file; 0 when it is listed in the database but missing.</td></tr>
+          <tr><td>is_primary</td><td>tinyint(1)</td><td>1 on the row that stands for a whole list entry: the <code>main</code> row of each image, and every file not in the Media Library. The lists and the summary read only these rows.</td></tr>
+          <tr><td>status</td><td>varchar(10)</td><td>Set in step 5: <code>used</code>, <code>weak</code> (only drafts, trashed posts or caches) or <code>unused</code>; <code>removed</code> after Move to plugin Trash. For an image every row of its files gets the same value.</td></tr>
+          <tr><td>ref_count</td><td>int</td><td>Number of distinct places that use the image (or the file).</td></tr>
+          <tr><td>group_bytes, group_files</td><td>bigint, int</td><td>On primary rows: total size and number of files on disk of the whole image. This is the "Size on disk (all sizes)" column.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <!-- usage -->
+    <div class="schema-table" id="t-usage">
+      <h3><code>wpmig_usage</code> <span class="badge use">media usage</span></h3>
+      <p class="prose">Every place a file or image is used, found in steps 2, 3 and 4. "Where is this image used?" groups these rows by place. Only the latest completed scan is kept.</p>
+      <div class="schema-meta"><span><strong>Rows:</strong> one per file (or image, for IDs) and place</span><span><strong>Indexes:</strong> <code>(scan_id, attachment_id)</code>, <code>(scan_id, file_id)</code></span></div>
+      <div class="table-wrap"><table class="cols">
+        <thead><tr><th scope="col">Column</th><th scope="col">Type</th><th scope="col">What it stores</th></tr></thead>
+        <tbody>
+          <tr><td class="key">id</td><td>bigint, auto</td><td>Row number.</td></tr>
+          <tr><td>scan_id</td><td>bigint</td><td>The scan run.</td></tr>
+          <tr><td>attachment_id</td><td>bigint</td><td>The image that is used, or 0 when the file is not in the Media Library.</td></tr>
+          <tr><td>file_id</td><td>bigint</td><td>The exact file (<code>wpmig_media_files.id</code>) for a use by URL; 0 for a use by ID, which stands for the whole image.</td></tr>
+          <tr><td>via</td><td>varchar(10)</td><td><code>url</code> or <code>id</code>.</td></tr>
+          <tr><td>rule</td><td>varchar(64)</td><td>How it was found: <code>url</code>, <code>url_variant</code> (URL of a size that no longer exists), <code>featured_image</code>, <code>block</code>, <code>image_class</code>, <code>shortcode</code>, <code>acf</code>, <code>widget</code>, <code>theme_mod</code>, <code>site_icon</code>, <code>site_logo</code>, <code>seo_image</code>, <code>product_gallery</code>, <code>term_image</code>, <code>avatar</code>, <code>placeholder_image</code>, <code>elementor</code>.</td></tr>
+          <tr><td>context</td><td>varchar(20)</td><td>The status of the place: <code>live</code>, <code>draft</code>, <code>trash</code>, <code>revision</code>, <code>inactive</code> or <code>derived</code> (cache or index). Step 5 uses it to tell "used" from "weak".</td></tr>
+          <tr><td>table_name, pk_value, column_name</td><td>varchar</td><td>The database cell, for example <code>wp_posts</code> / <code>45</code> / <code>post_content</code>. Empty for uses in files.</td></tr>
+          <tr><td>object_type, object_id, object_ref</td><td>varchar, bigint, varchar(1024)</td><td>What the place belongs to, for the edit link: <code>post</code> #45, <code>term</code>, <code>user</code>, <code>comment</code>, <code>option</code> (name in <code>object_ref</code>), a theme or plugin <code>file</code>, or a CSS file in uploads (<code>upload</code>), with its path in <code>object_ref</code>.</td></tr>
+          <tr><td>detail</td><td>varchar(255)</td><td>For files: the line numbers, for example "Lines: 42, 87".</td></tr>
+          <tr><td>count</td><td>int</td><td>How many times the file or ID appears in that place.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <!-- removed -->
+    <div class="schema-table" id="t-removed">
+      <h3><code>wpmig_removed</code> <span class="badge use">media usage</span></h3>
+      <p class="prose">What "Move to plugin Trash" took away, and everything needed to put it back. One removal run is one group on the plugin Trash page.</p>
+      <div class="schema-meta"><span><strong>Rows:</strong> per removed image one <code>record</code> row plus one row per file; one row per removed file not in the Media Library</span><span><strong>Indexes:</strong> <code>(run_id, status)</code>, <code>attachment_id</code>, <code>status</code></span></div>
+      <div class="table-wrap"><table class="cols">
+        <thead><tr><th scope="col">Column</th><th scope="col">Type</th><th scope="col">What it stores</th></tr></thead>
+        <tbody>
+          <tr><td class="key">id</td><td>bigint, auto</td><td>Row number.</td></tr>
+          <tr><td>run_id</td><td>bigint</td><td>The removal run, which is also the Trash group.</td></tr>
+          <tr><td>attachment_id</td><td>bigint</td><td>The removed image's ID (kept so it can be re-created with the same ID), or 0 for a file not in the Media Library.</td></tr>
+          <tr><td>role</td><td>varchar(20)</td><td><code>record</code> (the image's database copy, no file), <code>file</code> (a file of a removed image) or <code>unregistered</code> (a removed file not in the Media Library).</td></tr>
+          <tr><td>rel</td><td>varchar(1024)</td><td>The file's original path in uploads (on <code>record</code> rows: the image's main file).</td></tr>
+          <tr><td>trash_rel</td><td>varchar(1100)</td><td>Where the file is inside the plugin Trash folder: <code>&lt;run id&gt;/2024/05/photo.jpg</code>.</td></tr>
+          <tr><td>bytes</td><td>bigint</td><td>File size (on <code>record</code> rows: the total of the image's files).</td></tr>
+          <tr><td>snapshot</td><td>longtext (JSON)</td><td>On <code>record</code> rows: a copy of the image's <code>wp_posts</code> row, all its <code>wp_postmeta</code> rows and its category links, with values base64-encoded so any bytes survive. Restore inserts them back. Cleared when the group is deleted for good.</td></tr>
+          <tr><td>status</td><td>varchar(20)</td><td><code>pending</code> (removal of this image in progress), <code>trashed</code>, <code>restored</code> or <code>purged</code> (deleted for good).</td></tr>
+          <tr><td>trashed_at, updated_at</td><td>datetime</td><td>When it went to the plugin Trash (the retention period counts from here) and last changed.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <!-- options -->
+    <div class="schema-table" id="t-options">
+      <h3>Options in <code>wp_options</code> <span class="badge all">shared</span></h3>
+      <p class="prose">Small values are stored as WordPress options instead of tables.</p>
+      <div class="table-wrap"><table class="cols">
+        <thead><tr><th scope="col">Option name</th><th scope="col">Format</th><th scope="col">What it stores</th></tr></thead>
+        <tbody>
+          <tr><td>wpmig_settings</td><td>array</td><td>Everything on the Settings page: quality, engine, batch sizes, time budget, excluded tables, extra hosts, Trash retention days, scan options.</td></tr>
+          <tr><td>wpmig_db_version</td><td>string</td><td>The version of the table structure (currently <code>4</code>). When the plugin's version is higher, the tables are updated on the next page load.</td></tr>
+          <tr><td>wpmig_usage_scan</td><td>array</td><td>Summary of the latest completed scan: its run ID, finish time, counts and sizes per group and status, and the notes shown under the summary (missing files, skipped images, tables not scanned).</td></tr>
+          <tr><td>wpmig_trash_dir</td><td>string</td><td>The random name of the plugin Trash folder inside uploads, such as <code>wpmig-trash-k3j9…</code>, so it cannot be guessed.</td></tr>
+          <tr><td>wpmig_lock</td><td>string</td><td>"time|token" of the process that is working on a run. It is created with an atomic insert, so only one process works at a time. A lock older than the batch time plus two minutes is treated as left over from a crashed process and taken over.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- Reference -->
+  <section id="tables">
+    <header class="prose">
+      <span class="eyebrow">Reference</span>
+      <h2>Tables and folders</h2>
+      <p class="muted">Table names use the default <code>wp_</code> prefix; the scan uses your site's prefix. On multisite, each site is scanned on its own.</p>
+    </header>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">WordPress table</th><th scope="col">Step</th><th scope="col">What the scan looks for</th></tr></thead>
+        <tbody>
+          <tr>
+            <td class="mono nowrap">wp_posts</td>
+            <td class="nowrap"><span class="tag">1</span> <span class="tag">2</span> <span class="tag">3</span></td>
+            <td><ul>
+              <li>Step 1: every attachment with an image type (the Media Library).</li>
+              <li>Step 2: upload URLs in content, excerpts, menu items, templates and global styles.</li>
+              <li>Step 3: <code>wp-image-123</code> classes, block attributes and shortcodes.</li>
+              <li>Post type and status decide whether a use is live, draft, trash or revision.</li>
+            </ul></td>
+          </tr>
+          <tr>
+            <td class="mono nowrap">wp_postmeta</td>
+            <td class="nowrap"><span class="tag">1</span> <span class="tag">2</span> <span class="tag">3</span></td>
+            <td><ul>
+              <li>Step 1: each image's file list (<code>_wp_attached_file</code>, <code>_wp_attachment_metadata</code>, <code>_wp_attachment_backup_sizes</code>).</li>
+              <li>Step 2: upload URLs in any meta value (page builders, custom fields, plugin data). The image's own records are never a use.</li>
+              <li>Step 3: <code>_thumbnail_id</code>, <code>_product_image_gallery</code>, <code>_elementor_data</code>, SEO image IDs, ACF fields.</li>
+            </ul></td>
+          </tr>
+          <tr>
+            <td class="mono nowrap">wp_options</td>
+            <td class="nowrap"><span class="tag">2</span> <span class="tag">3</span></td>
+            <td>URLs in any option; <code>site_icon</code>, <code>site_logo</code>, <code>theme_mods_*</code>, image, gallery and block widgets, Yoast settings, <code>woocommerce_placeholder_image</code>, ACF options pages. Transients count as cache; settings of inactive themes as inactive.</td>
+          </tr>
+          <tr>
+            <td class="mono nowrap">wp_termmeta, wp_usermeta</td>
+            <td class="nowrap"><span class="tag">2</span> <span class="tag">3</span></td>
+            <td>URLs, category images, local avatars and ACF fields.</td>
+          </tr>
+          <tr>
+            <td class="mono nowrap">wp_comments, wp_commentmeta, wp_terms, wp_users</td>
+            <td class="nowrap"><span class="tag">2</span></td>
+            <td>Upload URLs. Spam and trashed comments count as trash.</td>
+          </tr>
+          <tr>
+            <td class="nowrap">Every other <span class="mono">wp_</span> table</td>
+            <td class="nowrap"><span class="tag">2</span></td>
+            <td>Upload URLs in any text column of any table with a single-column primary key (WooCommerce, forms, sliders, page builders). Known indexes and logs (Yoast indexables, Rank Math links, LiteSpeed, Redirection logs, Action Scheduler) count as cache.</td>
+          </tr>
+          <tr>
+            <td class="nowrap">Not scanned</td>
+            <td class="nowrap"><span class="tag">—</span></td>
+            <td>Tables without a single-column primary key (for example <code>wp_wc_product_attributes_lookup</code>, which holds only IDs for filtering), tables excluded in Settings, other sites' tables on multisite, and the plugin's own <code>wpmig_</code> tables.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">Folder or plugin table</th><th scope="col">Role</th><th scope="col">What it holds</th></tr></thead>
+        <tbody>
+          <tr><td class="mono nowrap">wp-content/uploads/</td><td><span class="tag">read</span></td><td>Walked folder by folder in step 1 (part B). The plugin Trash folder is skipped. CSS files found here are read in step 4.</td></tr>
+          <tr><td class="mono nowrap">themes/, plugins/, mu-plugins/</td><td><span class="tag">read</span></td><td>Code and style files read in step 4.</td></tr>
+          <tr><td class="mono nowrap">wpmig_media_files</td><td><span class="tag">written</span></td><td>The inventory: one row per image file with its path, path hashes, image ID (0 when not in the Media Library), role, size on disk, whether it exists, and the final status.</td></tr>
+          <tr><td class="mono nowrap">wpmig_usage</td><td><span class="tag">written</span></td><td>One row per place of use: image, file, how it was found, table, row and column (or file and line numbers), and the status of the place. This is what "Where is this image used?" shows.</td></tr>
+          <tr><td class="mono nowrap">wpmig_files</td><td><span class="tag">read</span></td><td>The migration's record of converted files, used in step 1 to link kept originals to their image.</td></tr>
+          <tr><td class="mono nowrap">wpmig_removed</td><td><span class="tag">written</span></td><td>Only when you remove unused images: each removed file and a copy of each removed image's database record, so it can be restored with the same ID.</td></tr>
+          <tr><td class="mono nowrap">wpmig_runs</td><td><span class="tag">written</span></td><td>The progress of the scan job, so it can pause, resume and survive a timeout.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="two-col">
+      <div class="note limits">
+        <h3>What the scan cannot see</h3>
+        <ul>
+          <li>Uses from outside the site: emails, other websites, social posts, shared links.</li>
+          <li>Image IDs written only in custom PHP, such as <code>wp_get_attachment_image( 123 )</code>.</li>
+          <li>Base64 or compressed data, and tables without a single-column primary key.</li>
+          <li>Images whose files are not in uploads, for example offloaded to cloud storage.</li>
+        </ul>
+      </div>
+      <div class="note safety">
+        <h3>Before anything moves to the plugin Trash</h3>
+        <ul>
+          <li>You tick what to remove: unused Media Library images (ticked by default), unused files not in the Media Library (not ticked), or both. A confirmation screen lists what is included and what is not.</li>
+          <li>It is refused if any post or page was edited after the scan; scan again first.</li>
+          <li>Images that became a featured image, logo or site icon since the scan, files added to the Media Library since, and files shared by two images are skipped.</li>
+          <li>Everything goes to the plugin Trash and can be restored with the same ID until the retention period ends.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section id="faq">
+    <header class="prose">
+      <span class="eyebrow">FAQ</span>
+      <h2>Questions people ask</h2>
+    </header>
+    <div class="faq">
+      <details>
+        <summary>Is a file "not in the Media Library" missing from every database table?</summary>
+        <p>It has no row of its own: no attachment in <code>wp_posts</code> and no file list in <code>wp_postmeta</code> mentions it. That is how part C of step 1 identifies it.</p>
+        <p>Its URL can still appear in other places, for example typed into a post, written in a page builder setting or in a theme's CSS. Steps 2 and 4 search for that. If they find it, the file is "used"; if not, it is "unused".</p>
+      </details>
+      <details>
+        <summary>Where do files not in the Media Library come from?</summary>
+        <p>Files uploaded by FTP or a file manager, left behind by a site migration or a backup restore, images whose Media Library entry was deleted while the file stayed, and files that plugins or themes create inside uploads themselves.</p>
+      </details>
+      <details>
+        <summary>Why is only one size of an image used, but the whole image counts as used?</summary>
+        <p>WordPress picks sizes on its own through <code>srcset</code>, so removing the "unused" sizes of a used image would break pages on some screens. The decision is always per image.</p>
+      </details>
+      <details>
+        <summary>An image is "Uploaded to" a post. Why is it unused?</summary>
+        <p>"Uploaded to" (the <code>post_parent</code> column) only records where the image was uploaded from. It does not mean the post shows it. Only a URL or an ID reference counts as a use.</p>
+      </details>
+      <details>
+        <summary>Does the scan change anything?</summary>
+        <p>No. It reads the database and the files and writes only to its own <code>wpmig_</code> tables. Removing images is a separate action that you start from the Media usage page, and it can be undone from the plugin Trash.</p>
+      </details>
+    </div>
+  </section>
+
+</main>
+
+</body></html>

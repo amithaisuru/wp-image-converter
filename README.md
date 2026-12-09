@@ -1,6 +1,19 @@
-# How the media usage scan finds unused images
+<div align="center">
 
-*WebP Migrator 1.2 · Media usage*
+<h1>WebP Migrator</h1>
+
+<p><strong>How the media usage scan finds unused images</strong></p>
+
+<p>
+<img alt="Version 1.2.1" src="https://img.shields.io/badge/version-1.2.1-2456c4">
+<img alt="WordPress 6.4+" src="https://img.shields.io/badge/WordPress-6.4%2B-21759b?logo=wordpress&amp;logoColor=white">
+<img alt="PHP 7.4+" src="https://img.shields.io/badge/PHP-7.4%2B-777bb4?logo=php&amp;logoColor=white">
+<img alt="License GPL-2.0-or-later" src="https://img.shields.io/badge/license-GPL--2.0--or--later-586777">
+</p>
+
+<p><a href="docs/media-usage-scan.html">Full styled page (download and open in a browser)</a> · <a href="#contents">Contents</a> · <a href="#plugin-database-tables-structure-and-columns">Plugin tables</a></p>
+
+</div>
 
 The scan builds a list of every image file the site has, then searches the database and the code for every place those files are used, and finally gives each image one status. It only reads. Removing images is a separate action that you start yourself.
 
@@ -41,41 +54,10 @@ This document explains the whole process step by step, including the WordPress c
 
 The scan is a background job. It runs in short batches (about 20 seconds each) through WP-Cron, through the open admin page, or through WP-CLI, so it never hits a server time limit and can be paused and resumed. Only one job runs at a time. Steps run in this order because steps 2 to 4 check everything they find against the inventory from step 1.
 
-```mermaid
-flowchart LR
-    subgraph READS
-        R1["wp_posts · wp_postmeta<br/>+ every image file on disk in uploads/"]
-        R2["every wp_ table with text columns<br/>(only rows that mention the uploads path)"]
-        R3["wp_posts · wp_postmeta · wp_termmeta<br/>wp_usermeta · wp_options"]
-        R4["themes/ · plugins/ · mu-plugins/<br/>+ CSS files in uploads/"]
-    end
-    subgraph STEPS
-        S1["1 Build file inventory<br/>database list vs. files on disk"]
-        S2["2 Find URLs<br/>upload URL → exact file"]
-        S3["3 Find IDs<br/>featured image, blocks, fields…"]
-        S4["4 Scan code and CSS files<br/>image paths written in files"]
-        S5["5 Decide status<br/>one status per image"]
-    end
-    subgraph WRITES
-        W1[("wpmig_media_files<br/>one row per file")]
-        W2[("wpmig_usage<br/>one row per place of use")]
-        W3["status on each image and file<br/>used · weak · unused"]
-    end
-    R1 --> S1
-    R2 --> S2
-    R3 --> S3
-    R4 --> S4
-    S1 --> S2 --> S3 --> S4 --> S5
-    S1 -- writes --> W1
-    S2 -- writes --> W2
-    S3 -- writes --> W2
-    S4 -- writes --> W2
-    W1 -. lookup .-> S2
-    W1 -. lookup .-> S3
-    W1 -. lookup .-> S4
-    W2 -- grouped by image --> S5
-    S5 --> W3
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.svg">
+  <img alt="Pipeline of the five steps: what each step reads and writes" src="docs/images/overview-light.svg" width="100%">
+</picture>
 
 Steps 2 to 4 only record a use when the path or ID matches something in the inventory from step 1 (dashed lookups). Step 5 is the only step that decides anything: it groups the uses by image.
 
@@ -136,16 +118,10 @@ Next the scan looks at what really exists. It lists every folder under uploads, 
 
 For every image file found on disk, the scan asks up to three questions. Paths are compared by a hash of the lower-case path, so `Photo.JPG` and `photo.jpg` match; an exact match is preferred when both exist.
 
-```mermaid
-flowchart LR
-    F["File found on disk<br/>2024/05/x.jpg"] --> Q1{"In an image's file list?<br/>(part A, from wp_postmeta)"}
-    Q1 -- yes --> A1["Part of that image<br/>marked on disk, size recorded"]
-    Q1 -- no --> Q2{"Original kept after<br/>WebP conversion?<br/>(from wpmig_files)"}
-    Q2 -- yes --> A2["Linked to its image<br/>role: original kept after conversion"]
-    Q2 -- no --> Q3{"Another name of an image's file?<br/>(-150x150, -scaled, -e…)"}
-    Q3 -- yes --> A3["Linked to its image<br/>role: old size or edit"]
-    Q3 -- no --> N["Not in the Media Library<br/>attachment_id = 0"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/step1-disk-vs-database-dark.svg">
+  <img alt="Decision for each file on disk: part of an image, kept original, old size, or not in the Media Library" src="docs/images/step1-disk-vs-database-light.svg" width="100%">
+</picture>
 
 Only a file that answers "no" three times becomes a file not in the Media Library. Old sizes and kept originals belong to an image, so they share its status instead of being listed as strays.
 
@@ -187,19 +163,10 @@ Most uses of an image are its URL written into content or settings: an `<img>` t
 
 An image's own records never count as a use: its `_wp_attached_file`, metadata, backup sizes and alt text are skipped, and a reference from the attachment's own post row is ignored.
 
-```mermaid
-flowchart LR
-    subgraph "By URL (step 2)"
-        U1["Found in a cell<br/>wp_posts.post_content<br/>…/uploads/2024/05/photo-300x200.jpg"] --> U2["Read as a path<br/>host must be this site<br/>JSON and URL encoding undone<br/>2024/05/photo-300x200.jpg"]
-        U2 --> U3["Look up the file in wpmig_media_files<br/>by path → file #4812<br/>size medium of image #123<br/>(not found? try photo.jpg)"]
-    end
-    subgraph "By ID (step 3)"
-        I1["Found in a value<br/>_thumbnail_id = 123<br/>class=wp-image-123<br/>wp:image {id:123}"] --> I2["Matched by a rule<br/>featured image, block, shortcode,<br/>widget, logo, theme setting,<br/>ACF, Yoast, Rank Math, WooCommerce"]
-        I2 --> I3["Check the ID<br/>is #123 an image in the inventory?<br/>if not: ignored"]
-    end
-    U3 -- writes --> W[("wpmig_usage row<br/>image 123 · file 4812 (URL only)<br/>how: url · block · featured_image<br/>where: wp_posts #45 post_content<br/>status of the place: live")]
-    I3 -- writes --> W
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/reference-to-image-dark.svg">
+  <img alt="How a URL and an ID found in the database are traced back to an image and recorded in wpmig_usage" src="docs/images/reference-to-image-light.svg" width="100%">
+</picture>
 
 A URL is matched to the exact file, so the scan knows which size is used. An ID stands for the whole image. Files not in the Media Library have no ID, so they can only be found by URL.
 
@@ -255,16 +222,10 @@ Code that builds the URL at run time, such as `wp_get_attachment_image( 123 )` w
 
 Steps 2 to 4 only collect uses. Step 5 groups them. A Media Library image is judged as a whole: if any of its files or its ID is used, the image and all its sizes count as used (see srcset above). A file not in the Media Library is judged on its own uses.
 
-```mermaid
-flowchart LR
-    M["Media Library image<br/>any of its files, or its ID"] --> Q1
-    S["File not in the Media Library<br/>uses of that one file"] --> Q1
-    Q1{"Used in a live place?<br/>published content, settings,<br/>terms, users, active theme"} -- yes --> U["Used"]
-    Q1 -- no --> Q2{"Used anywhere else?<br/>draft, trashed post, revision,<br/>inactive theme, cache"}
-    Q2 -- yes --> W["Only in drafts,<br/>trashed posts or caches"]
-    Q2 -- no --> X1["Unused image<br/>(in Media Library)"]
-    Q2 -- no --> X2["Unused file<br/>(not in Media Library)"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/status-decision-dark.svg">
+  <img alt="How each image or file gets the status Used, Only in drafts, trashed posts or caches, or Unused" src="docs/images/status-decision-light.svg" width="100%">
+</picture>
 
 A use in a draft or in a cache still shows up, but it does not make the image count as used: those places are not visible on the site now. The two starting points stay separate all the way: Media Library images and files not in the Media Library are counted, listed and removed as two groups that never overlap.
 
@@ -305,24 +266,10 @@ The plugin creates nine tables. Their names are the site's table prefix plus `wp
 
 The tables fall into three groups: the WebP migration (**migration**), the media usage scan and removal (**media usage**), and two shared by both (**shared**). Dates are stored in UTC. All paths are relative to the uploads folder; the plugin never stores absolute server paths.
 
-```mermaid
-erDiagram
-    wpmig_runs ||--o{ wpmig_items : "run_id"
-    wpmig_runs ||--o{ wpmig_files : "run_id"
-    wpmig_runs ||--o{ wpmig_changes : "run_id"
-    wpmig_runs ||--o{ wpmig_findings : "run_id"
-    wpmig_runs ||--o{ wpmig_log : "run_id"
-    wpmig_runs ||--o{ wpmig_media_files : "scan_id"
-    wpmig_runs ||--o{ wpmig_usage : "scan_id"
-    wpmig_runs ||--o{ wpmig_removed : "run_id"
-    wpmig_items ||--o{ wpmig_files : "item_id"
-    wpmig_media_files ||--o{ wpmig_usage : "file_id"
-    wp_posts ||--o| wpmig_items : "attachment_id"
-    wp_posts ||--o{ wpmig_files : "attachment_id"
-    wp_posts ||--o{ wpmig_media_files : "attachment_id"
-    wp_posts ||--o{ wpmig_usage : "attachment_id"
-    wp_posts ||--o{ wpmig_removed : "attachment_id"
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/plugin-tables-dark.svg">
+  <img alt="Relationships between the plugin tables, wpmig_runs and wp_posts" src="docs/images/plugin-tables-light.svg" width="100%">
+</picture>
 
 MySQL foreign keys are not declared (WordPress does not use them); the plugin keeps these links in its own code. `wpmig_media_files` and `wpmig_usage` call the run ID `scan_id`, because the run is a scan.
 
@@ -557,24 +504,39 @@ Table names use the default `wp_` prefix; the scan uses your site's prefix. On m
 
 ## Questions people ask
 
-**Is a file "not in the Media Library" missing from every database table?**
+<details>
+<summary><strong>Is a file "not in the Media Library" missing from every database table?</strong></summary>
 
 It has no row of its own: no attachment in `wp_posts` and no file list in `wp_postmeta` mentions it. That is how part C of step 1 identifies it.
 
 Its URL can still appear in other places, for example typed into a post, written in a page builder setting or in a theme's CSS. Steps 2 and 4 search for that. If they find it, the file is "used"; if not, it is "unused".
 
-**Where do files not in the Media Library come from?**
+</details>
+
+<details>
+<summary><strong>Where do files not in the Media Library come from?</strong></summary>
 
 Files uploaded by FTP or a file manager, left behind by a site migration or a backup restore, images whose Media Library entry was deleted while the file stayed, and files that plugins or themes create inside uploads themselves.
 
-**Why is only one size of an image used, but the whole image counts as used?**
+</details>
+
+<details>
+<summary><strong>Why is only one size of an image used, but the whole image counts as used?</strong></summary>
 
 WordPress picks sizes on its own through `srcset`, so removing the "unused" sizes of a used image would break pages on some screens. The decision is always per image.
 
-**An image is "Uploaded to" a post. Why is it unused?**
+</details>
+
+<details>
+<summary><strong>An image is "Uploaded to" a post. Why is it unused?</strong></summary>
 
 "Uploaded to" (the `post_parent` column) only records where the image was uploaded from. It does not mean the post shows it. Only a URL or an ID reference counts as a use.
 
-**Does the scan change anything?**
+</details>
+
+<details>
+<summary><strong>Does the scan change anything?</strong></summary>
 
 No. It reads the database and the files and writes only to its own `wpmig_` tables. Removing images is a separate action that you start from the Media usage page, and it can be undone from the plugin Trash.
+
+</details>

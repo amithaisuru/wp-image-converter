@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-18 -18 996 356" width="996" height="356" role="img" aria-label="Two lanes. By URL: a URL found in a database cell is read as a path, decoded, and looked up in wpmig_media_files to find the file and its image; if not found, the full-size name is tried. By ID: an ID found in a meta value, a class or a block is matched by a rule and checked against the inventory. Both lanes write a row to wpmig_usage."><rect x="-17" y="-17" width="995" height="355" rx="10" fill="#ffffff" stroke="#cdd5df" stroke-width="1"/>
+          <defs>
+            <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path fill="#586777" d="M0,0 L10,5 L0,10 z"/></marker>
+          </defs>
+          <text fill="#586777" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11" letter-spacing="0.9" x="20" y="30">BY URL (STEP 2)</text>
+          <text fill="#586777" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11" letter-spacing="0.9" x="20" y="192">BY ID (STEP 3)</text>
+
+          <rect fill="#ffffff" stroke="#cdd5df" stroke-width="1.2" x="20" y="42" width="200" height="98" rx="8"/>
+          <text fill="#16202b" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="34" y="66">Found in a cell</text>
+          <text fill="#16202b" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5" x="34" y="88">wp_posts.post_content</text>
+          <text fill="#16202b" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5" x="34" y="106">…/uploads/2024/05/</text>
+          <text fill="#16202b" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5" x="34" y="124">photo-300x200.jpg</text>
+          <rect fill="#ffffff" stroke="#cdd5df" stroke-width="1.2" x="252" y="42" width="200" height="98" rx="8"/>
+          <text fill="#16202b" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="266" y="66">Read as a path</text>
+          <text fill="#586777" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="266" y="88">host must be this site</text>
+          <text fill="#586777" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="266" y="106">JSON and URL encoding undone</text>
+          <text fill="#16202b" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5" x="266" y="124">2024/05/photo-300x200.jpg</text>
+          <rect fill="#ffffff" stroke="#cdd5df" stroke-width="1.2" x="484" y="42" width="200" height="98" rx="8"/>
+          <text fill="#16202b" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="498" y="66">Look up the file</text>
+          <text fill="#16202b" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5" x="498" y="88">wpmig_media_files</text>
+          <text fill="#586777" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="498" y="106">by path → file #4812</text>
+          <text fill="#586777" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="498" y="124">size "medium" of image #123</text>
+          <line stroke="#586777" stroke-width="1.3" fill="none" stroke-dasharray="4 4" x1="584" y1="140" x2="584" y2="150"/>
+          <text fill="#586777" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="498" y="164">not found? try the full-size name</text>
+          <text fill="#16202b" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5" x="498" y="180">photo.jpg (old size or edit)</text>
+
+          <rect fill="#ffffff" stroke="#cdd5df" stroke-width="1.2" x="20" y="204" width="200" height="98" rx="8"/>
+          <text fill="#16202b" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="34" y="228">Found in a value</text>
+          <text fill="#16202b" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5" x="34" y="250">_thumbnail_id = 123</text>
+          <text fill="#16202b" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5" x="34" y="268">class="wp-image-123"</text>
+          <text fill="#16202b" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5" x="34" y="286">wp:image {"id":123}</text>
+          <rect fill="#ffffff" stroke="#cdd5df" stroke-width="1.2" x="252" y="204" width="200" height="98" rx="8"/>
+          <text fill="#16202b" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="266" y="228">Matched by a rule</text>
+          <text fill="#586777" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="266" y="250">featured image, block, shortcode,</text>
+          <text fill="#586777" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="266" y="268">widget, logo, theme setting,</text>
+          <text fill="#586777" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="266" y="286">ACF, Yoast, Rank Math, WooCommerce</text>
+          <rect fill="#ffffff" stroke="#cdd5df" stroke-width="1.2" x="484" y="204" width="200" height="98" rx="8"/>
+          <text fill="#16202b" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="498" y="228">Check the ID</text>
+          <text fill="#586777" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="498" y="250">is #123 an image in the</text>
+          <text fill="#586777" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="498" y="268">inventory? If not (a post, a</text>
+          <text fill="#586777" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="498" y="286">PDF, any other number): ignored</text>
+
+          <rect fill="#eaeef3" stroke="#586777" stroke-width="1.2" x="730" y="42" width="210" height="260" rx="8"/>
+          <text fill="#16202b" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="12.5" font-weight="500" x="746" y="68">wpmig_usage row</text>
+          <text fill="#586777" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="746" y="96">image</text>
+          <text fill="#16202b" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5" x="800" y="96">123</text>
+          <text fill="#586777" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="746" y="120">file</text>
+          <text fill="#16202b" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5" x="800" y="120">4812 (URL only)</text>
+          <text fill="#586777" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="746" y="144">how</text>
+          <text fill="#16202b" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5" x="800" y="144">url · block ·</text>
+          <text fill="#16202b" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5" x="800" y="160">featured_image</text>
+          <text fill="#586777" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="746" y="184">where</text>
+          <text fill="#16202b" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5" x="800" y="184">wp_posts #45</text>
+          <text fill="#16202b" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5" x="800" y="200">post_content</text>
+          <text fill="#586777" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="746" y="224">status</text>
+          <text fill="#16202b" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5" x="800" y="224">live</text>
+          <text fill="#586777" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="746" y="246">of the place:</text>
+          <text fill="#586777" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="746" y="262">published, so it counts</text>
+          <text fill="#586777" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="746" y="278">as a real use</text>
+
+          <line stroke="#586777" stroke-width="1.4" fill="none" x1="220" y1="91" x2="248" y2="91" marker-end="url(#a2)"/>
+          <line stroke="#586777" stroke-width="1.4" fill="none" x1="452" y1="91" x2="480" y2="91" marker-end="url(#a2)"/>
+          <line stroke="#586777" stroke-width="1.4" fill="none" x1="684" y1="91" x2="726" y2="91" marker-end="url(#a2)"/>
+          <text fill="#586777" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="705" y="83" text-anchor="middle">writes</text>
+          <line stroke="#586777" stroke-width="1.4" fill="none" x1="220" y1="253" x2="248" y2="253" marker-end="url(#a2)"/>
+          <line stroke="#586777" stroke-width="1.4" fill="none" x1="452" y1="253" x2="480" y2="253" marker-end="url(#a2)"/>
+          <line stroke="#586777" stroke-width="1.4" fill="none" x1="684" y1="253" x2="726" y2="253" marker-end="url(#a2)"/>
+          <text fill="#586777" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="705" y="245" text-anchor="middle">writes</text>
+        </svg>

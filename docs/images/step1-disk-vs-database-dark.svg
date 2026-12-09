@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-18 -18 996 326" width="996" height="326" role="img" aria-label="Decision for each file on disk: if it is in an image's file list, it is part of that image. If not, and it is an original the migration kept after converting to WebP, it is linked to its image. If not, and it is another name of an image's file such as an old size or an edited copy, it is linked to that image. Otherwise it is a file not in the Media Library."><rect x="-17" y="-17" width="995" height="325" rx="10" fill="#161d26" stroke="#2d3846" stroke-width="1"/>
+          <defs>
+            <marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path fill="#93a1b1" d="M0,0 L10,5 L0,10 z"/></marker>
+          </defs>
+          <rect fill="#161d26" stroke="#2d3846" stroke-width="1.2" x="20" y="40" width="170" height="84" rx="8"/>
+          <text fill="#e1e7ee" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="34" y="66">File found on disk</text>
+          <text fill="#e1e7ee" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5" x="34" y="88">2024/05/x.jpg</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="34" y="108">from the folder walk</text>
+
+          <rect fill="#1b2a46" stroke="#80a5ff" stroke-width="1.2" x="220" y="40" width="170" height="84" rx="8"/>
+          <text fill="#e1e7ee" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="234" y="66">In an image's</text>
+          <text fill="#e1e7ee" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="234" y="84">file list?</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="234" y="108">part A, from wp_postmeta</text>
+
+          <rect fill="#1b2a46" stroke="#80a5ff" stroke-width="1.2" x="420" y="40" width="170" height="84" rx="8"/>
+          <text fill="#e1e7ee" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="434" y="66">Original kept after</text>
+          <text fill="#e1e7ee" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="434" y="84">WebP conversion?</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="434" y="108">from wpmig_files</text>
+
+          <rect fill="#1b2a46" stroke="#80a5ff" stroke-width="1.2" x="620" y="40" width="170" height="84" rx="8"/>
+          <text fill="#e1e7ee" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="634" y="66">Another name of</text>
+          <text fill="#e1e7ee" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="634" y="84">an image's file?</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="634" y="108">-150x150, -scaled, -e…</text>
+
+          <rect fill="#2a1f3c" stroke="#bb96ee" stroke-width="1.4" x="820" y="40" width="120" height="84" rx="8"/>
+          <text fill="#bb96ee" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="880" y="70" text-anchor="middle">Not in the</text>
+          <text fill="#bb96ee" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="880" y="88" text-anchor="middle">Media Library</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="880" y="108" text-anchor="middle">attachment = 0</text>
+
+          <rect fill="#161d26" stroke="#2d3846" stroke-width="1.2" x="220" y="180" width="170" height="76" rx="8"/>
+          <text fill="#e1e7ee" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="234" y="206">Part of that image</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="234" y="226">marked "on disk",</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="234" y="242">size recorded</text>
+
+          <rect fill="#161d26" stroke="#2d3846" stroke-width="1.2" x="420" y="180" width="170" height="76" rx="8"/>
+          <text fill="#e1e7ee" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="434" y="206">Linked to its image</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="434" y="226">role: original kept</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="434" y="242">after conversion</text>
+
+          <rect fill="#161d26" stroke="#2d3846" stroke-width="1.2" x="620" y="180" width="170" height="76" rx="8"/>
+          <text fill="#e1e7ee" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="634" y="206">Linked to its image</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="634" y="226">role: old size or edit</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="634" y="242">not in the metadata</text>
+
+          <line stroke="#93a1b1" stroke-width="1.4" fill="none" x1="190" y1="82" x2="216" y2="82" marker-end="url(#a4)"/>
+          <line stroke="#93a1b1" stroke-width="1.4" fill="none" x1="390" y1="82" x2="416" y2="82" marker-end="url(#a4)"/>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="403" y="74" text-anchor="middle">no</text>
+          <line stroke="#93a1b1" stroke-width="1.4" fill="none" x1="590" y1="82" x2="616" y2="82" marker-end="url(#a4)"/>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="603" y="74" text-anchor="middle">no</text>
+          <line stroke="#93a1b1" stroke-width="1.4" fill="none" x1="790" y1="82" x2="816" y2="82" marker-end="url(#a4)"/>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="803" y="74" text-anchor="middle">no</text>
+          <line stroke="#93a1b1" stroke-width="1.4" fill="none" x1="305" y1="124" x2="305" y2="176" marker-end="url(#a4)"/>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="312" y="154">yes</text>
+          <line stroke="#93a1b1" stroke-width="1.4" fill="none" x1="505" y1="124" x2="505" y2="176" marker-end="url(#a4)"/>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="512" y="154">yes</text>
+          <line stroke="#93a1b1" stroke-width="1.4" fill="none" x1="705" y1="124" x2="705" y2="176" marker-end="url(#a4)"/>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="712" y="154">yes</text>
+        </svg>

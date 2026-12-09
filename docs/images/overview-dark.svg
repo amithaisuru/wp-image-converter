@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-18 -18 996 546" width="996" height="546" role="img" aria-label="Pipeline: step 1 reads attachments from wp_posts and wp_postmeta and walks the uploads folder on disk, and writes wpmig_media_files. Steps 2, 3 and 4 read the database tables and code files, look up paths and IDs in wpmig_media_files, and write rows to wpmig_usage. Step 5 groups wpmig_usage by image and sets each image's status."><rect x="-17" y="-17" width="995" height="545" rx="10" fill="#161d26" stroke="#2d3846" stroke-width="1"/>
+          <defs>
+            <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path fill="#93a1b1" d="M0,0 L10,5 L0,10 z"/></marker>
+            <marker id="a1b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path fill="#80a5ff" d="M0,0 L10,5 L0,10 z"/></marker>
+          </defs>
+          <text fill="#93a1b1" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11" letter-spacing="0.9" x="20" y="28">READS</text>
+          <text fill="#93a1b1" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11" letter-spacing="0.9" x="380" y="28">STEP</text>
+          <text fill="#93a1b1" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11" letter-spacing="0.9" x="680" y="28">WRITES</text>
+
+          <rect fill="#161d26" stroke="#2d3846" stroke-width="1.2" x="20" y="50" width="300" height="64" rx="8"/>
+          <text fill="#e1e7ee" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5" x="36" y="77">wp_posts · wp_postmeta</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="36" y="98">+ every image file on disk in uploads/</text>
+
+          <rect fill="#161d26" stroke="#2d3846" stroke-width="1.2" x="20" y="145" width="300" height="64" rx="8"/>
+          <text fill="#e1e7ee" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13" x="36" y="172">every <tspan fill="#e1e7ee" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5">wp_</tspan> table with text columns</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="36" y="193">only rows that mention the uploads path</text>
+
+          <rect fill="#161d26" stroke="#2d3846" stroke-width="1.2" x="20" y="240" width="300" height="64" rx="8"/>
+          <text fill="#e1e7ee" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5" x="36" y="267">wp_posts · wp_postmeta · wp_termmeta</text>
+          <text fill="#e1e7ee" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5" x="36" y="288">wp_usermeta · wp_options</text>
+
+          <rect fill="#161d26" stroke="#2d3846" stroke-width="1.2" x="20" y="335" width="300" height="64" rx="8"/>
+          <text fill="#e1e7ee" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5" x="36" y="362">themes/ · plugins/ · mu-plugins/</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="36" y="383">and CSS files in uploads/ (builder caches)</text>
+
+          <rect fill="#1b2a46" stroke="#80a5ff" stroke-width="1.2" x="380" y="50" width="220" height="64" rx="8"/>
+          <text fill="#e1e7ee" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="396" y="77"><tspan fill="#80a5ff">1</tspan>  Build file inventory</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="396" y="98">database list vs. files on disk</text>
+          <rect fill="#1b2a46" stroke="#80a5ff" stroke-width="1.2" x="380" y="145" width="220" height="64" rx="8"/>
+          <text fill="#e1e7ee" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="396" y="172"><tspan fill="#80a5ff">2</tspan>  Find URLs</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="396" y="193">upload URL → exact file</text>
+          <rect fill="#1b2a46" stroke="#80a5ff" stroke-width="1.2" x="380" y="240" width="220" height="64" rx="8"/>
+          <text fill="#e1e7ee" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="396" y="267"><tspan fill="#80a5ff">3</tspan>  Find IDs</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="396" y="288">featured image, blocks, fields…</text>
+          <rect fill="#1b2a46" stroke="#80a5ff" stroke-width="1.2" x="380" y="335" width="220" height="64" rx="8"/>
+          <text fill="#e1e7ee" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="396" y="362"><tspan fill="#80a5ff">4</tspan>  Scan code and CSS files</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="396" y="383">image paths written in files</text>
+          <rect fill="#1b2a46" stroke="#80a5ff" stroke-width="1.2" x="380" y="430" width="220" height="64" rx="8"/>
+          <text fill="#e1e7ee" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="396" y="457"><tspan fill="#80a5ff">5</tspan>  Decide status</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="396" y="478">one status per image</text>
+
+          <rect fill="#1c2530" stroke="#93a1b1" stroke-width="1.2" x="680" y="50" width="260" height="64" rx="8"/>
+          <text fill="#e1e7ee" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="12.5" font-weight="500" x="696" y="77">wpmig_media_files</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="696" y="98">one row per file, linked to its image</text>
+          <rect fill="#1c2530" stroke="#93a1b1" stroke-width="1.2" x="680" y="145" width="260" height="254" rx="8"/>
+          <text fill="#e1e7ee" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="12.5" font-weight="500" x="696" y="172">wpmig_usage</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="696" y="196">one row per place of use:</text>
+          <text fill="#e1e7ee" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5" x="696" y="222">image · file</text>
+          <text fill="#e1e7ee" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5" x="696" y="242">how it was found</text>
+          <text fill="#e1e7ee" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5" x="696" y="262">table · row · column</text>
+          <text fill="#e1e7ee" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5" x="696" y="282">post, term, option, file</text>
+          <text fill="#e1e7ee" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="11.5" x="696" y="302">live / draft / trash / cache</text>
+          <rect fill="#161d26" stroke="#2d3846" stroke-width="1.2" x="680" y="430" width="260" height="64" rx="8"/>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="696" y="455">status on each image and file</text>
+          <text fill="#e1e7ee" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="696" y="478"><tspan fill="#5fcb8c">used</tspan> · <tspan fill="#e5b052">weak</tspan> · <tspan fill="#f17d73">unused</tspan></text>
+
+          <line stroke="#93a1b1" stroke-width="1.4" fill="none" x1="320" y1="82" x2="376" y2="82" marker-end="url(#a1)"/>
+          <line stroke="#93a1b1" stroke-width="1.4" fill="none" x1="320" y1="177" x2="376" y2="177" marker-end="url(#a1)"/>
+          <line stroke="#93a1b1" stroke-width="1.4" fill="none" x1="320" y1="272" x2="376" y2="272" marker-end="url(#a1)"/>
+          <line stroke="#93a1b1" stroke-width="1.4" fill="none" x1="320" y1="367" x2="376" y2="367" marker-end="url(#a1)"/>
+          <line stroke="#80a5ff" stroke-width="1.4" fill="none" x1="490" y1="114" x2="490" y2="141" marker-end="url(#a1b)"/>
+          <line stroke="#80a5ff" stroke-width="1.4" fill="none" x1="490" y1="209" x2="490" y2="236" marker-end="url(#a1b)"/>
+          <line stroke="#80a5ff" stroke-width="1.4" fill="none" x1="490" y1="304" x2="490" y2="331" marker-end="url(#a1b)"/>
+          <line stroke="#80a5ff" stroke-width="1.4" fill="none" x1="490" y1="399" x2="490" y2="426" marker-end="url(#a1b)"/>
+          <line stroke="#93a1b1" stroke-width="1.4" fill="none" x1="600" y1="72" x2="676" y2="72" marker-end="url(#a1)"/>
+          <line stroke="#93a1b1" stroke-width="1.4" fill="none" x1="600" y1="165" x2="676" y2="165" marker-end="url(#a1)"/>
+          <line stroke="#93a1b1" stroke-width="1.4" fill="none" x1="600" y1="260" x2="676" y2="260" marker-end="url(#a1)"/>
+          <line stroke="#93a1b1" stroke-width="1.4" fill="none" x1="600" y1="355" x2="676" y2="355" marker-end="url(#a1)"/>
+          <polyline stroke="#93a1b1" stroke-width="1.3" fill="none" stroke-dasharray="4 4" points="680,104 640,104 640,382"/>
+          <line stroke="#93a1b1" stroke-width="1.3" fill="none" stroke-dasharray="4 4" x1="640" y1="192" x2="604" y2="192" marker-end="url(#a1)"/>
+          <line stroke="#93a1b1" stroke-width="1.3" fill="none" stroke-dasharray="4 4" x1="640" y1="287" x2="604" y2="287" marker-end="url(#a1)"/>
+          <line stroke="#93a1b1" stroke-width="1.3" fill="none" stroke-dasharray="4 4" x1="640" y1="382" x2="604" y2="382" marker-end="url(#a1)"/>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="634" y="140" text-anchor="end">lookup</text>
+          <line stroke="#93a1b1" stroke-width="1.4" fill="none" x1="690" y1="399" x2="604" y2="452" marker-end="url(#a1)"/>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="700" y="418">grouped by image</text>
+          <line stroke="#93a1b1" stroke-width="1.4" fill="none" x1="600" y1="476" x2="676" y2="476" marker-end="url(#a1)"/>
+        </svg>

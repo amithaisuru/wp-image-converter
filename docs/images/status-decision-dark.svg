@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-18 -18 996 286" width="996" height="286" role="img" aria-label="Decision: a Media Library image or a file not in the Media Library is first checked for a use in a live place; if yes it is Used. If not, it is checked for any other use in drafts, trashed posts, revisions, inactive themes or caches; if yes it is marked Only in drafts, trashed posts or caches. If no use at all, it is an Unused image, or an Unused file not in the Media Library."><rect x="-17" y="-17" width="995" height="285" rx="10" fill="#161d26" stroke="#2d3846" stroke-width="1"/>
+          <defs>
+            <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path fill="#93a1b1" d="M0,0 L10,5 L0,10 z"/></marker>
+          </defs>
+          <rect fill="#161d26" stroke="#2d3846" stroke-width="1.2" x="20" y="30" width="220" height="58" rx="8"/>
+          <text fill="#e1e7ee" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="34" y="54">Media Library image</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="34" y="74">any of its files, or its ID</text>
+          <rect fill="#161d26" stroke="#2d3846" stroke-width="1.2" x="20" y="110" width="220" height="58" rx="8"/>
+          <text fill="#e1e7ee" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="34" y="134">File not in the Media Library</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="34" y="154">uses of that one file</text>
+          <rect fill="#1b2a46" stroke="#80a5ff" stroke-width="1.2" x="300" y="60" width="200" height="78" rx="8"/>
+          <text fill="#e1e7ee" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="314" y="84">Used in a live place?</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="314" y="104">published content, settings,</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="314" y="120">terms, users, active theme</text>
+          <rect fill="#1b2a46" stroke="#80a5ff" stroke-width="1.2" x="560" y="60" width="200" height="78" rx="8"/>
+          <text fill="#e1e7ee" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="574" y="84">Used anywhere else?</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="574" y="104">draft, trashed post, revision,</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="574" y="120">inactive theme, cache</text>
+          <rect fill="#14301f" stroke="#5fcb8c" stroke-width="1.4" x="300" y="182" width="200" height="48" rx="8"/>
+          <text fill="#5fcb8c" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="400" y="211" text-anchor="middle">Used</text>
+          <rect fill="#33280f" stroke="#e5b052" stroke-width="1.4" x="560" y="182" width="200" height="48" rx="8"/>
+          <text fill="#e5b052" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="660" y="203" text-anchor="middle">Only in drafts,</text>
+          <text fill="#e5b052" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="660" y="221" text-anchor="middle">trashed posts or caches</text>
+          <rect fill="#3a1a18" stroke="#f17d73" stroke-width="1.4" x="808" y="30" width="140" height="58" rx="8"/>
+          <text fill="#f17d73" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="878" y="55" text-anchor="middle">Unused image</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="878" y="74" text-anchor="middle">in Media Library</text>
+          <rect fill="#2a1f3c" stroke="#bb96ee" stroke-width="1.4" x="808" y="110" width="140" height="58" rx="8"/>
+          <text fill="#bb96ee" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" x="878" y="135" text-anchor="middle">Unused file</text>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="878" y="154" text-anchor="middle">not in Media Library</text>
+          <polyline stroke="#93a1b1" stroke-width="1.4" fill="none" points="240,59 270,59 270,84 296,84" marker-end="url(#a3)"/>
+          <polyline stroke="#93a1b1" stroke-width="1.4" fill="none" points="240,139 270,139 270,114 296,114" marker-end="url(#a3)"/>
+          <line stroke="#93a1b1" stroke-width="1.4" fill="none" x1="400" y1="138" x2="400" y2="178" marker-end="url(#a3)"/>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="408" y="163">yes</text>
+          <line stroke="#93a1b1" stroke-width="1.4" fill="none" x1="500" y1="99" x2="556" y2="99" marker-end="url(#a3)"/>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="528" y="91" text-anchor="middle">no</text>
+          <line stroke="#93a1b1" stroke-width="1.4" fill="none" x1="660" y1="138" x2="660" y2="178" marker-end="url(#a3)"/>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="668" y="163">yes</text>
+          <polyline stroke="#93a1b1" stroke-width="1.4" fill="none" points="760,99 784,99 784,59 804,59" marker-end="url(#a3)"/>
+          <polyline stroke="#93a1b1" stroke-width="1.4" fill="none" points="784,99 784,139 804,139" marker-end="url(#a3)"/>
+          <text fill="#93a1b1" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11.5" x="772" y="91" text-anchor="middle">no</text>
+        </svg>
